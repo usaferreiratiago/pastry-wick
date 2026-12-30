@@ -1,0 +1,142 @@
+.wick-tracking {
+  --tracking-line: oklch(0.911 0.011 55);
+  --tracking-caption: oklch(0.495 0.02 42);
+  --tracking-success: oklch(0.46 0.105 163);
+  --tracking-light-green: oklch(0.946 0.029 165);
+  --tracking-red: oklch(0.527 0.193 25);
+  display: flex;
+  flex-direction: column;
+  min-height: min(48rem, calc(100svh - 40px));
+  min-width: 0;
+  color: oklch(0.26 0.025 32);
+  overflow-wrap: anywhere;
+}
+.wick-tracking :is(h1, h2, h3) {
+  font-family: inherit;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.wick-tracking :is(button, a) {
+  cursor: pointer;
+  min-height: 44px;
+}
+.wick-tracking button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.wick-tracking :is(button, a):focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+.wick-tracking .tracking-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--tracking-red);
+  color: white;
+  min-height: 56px;
+  width: 100%;
+  border-radius: 16px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.wick-tracking .tracking-primary:hover {
+  background: var(--primary);
+}
+.wick-tracking .tracking-card {
+  background: var(--card);
+  border: 1px solid var(--tracking-line);
+  border-radius: 18px;
+}
+.wick-tracking .tracking-step {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 13px;
+  position: relative;
+  min-height: 61px;
+  padding-bottom: 12px;
+}
+.wick-tracking .tracking-step:last-child {
+  min-height: 42px;
+  padding-bottom: 0;
+}
+.wick-tracking .tracking-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 36px;
+  bottom: 0;
+  left: 17px;
+  width: 2px;
+  background: var(--tracking-line);
+}
+.wick-tracking .tracking-step[data-completed="true"]::after {
+  background: oklch(0.789 0.117 160);
+}
+.wick-tracking .tracking-step-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--background);
+}
+.wick-tracking .tracking-step[data-completed="true"] .tracking-step-icon {
+  background: var(--tracking-light-green);
+  color: var(--tracking-success);
+}
+.wick-tracking .tracking-step[aria-current="step"] .tracking-step-icon {
+  background: var(--primary);
+  color: white;
+}
+.wick-tracking .tracking-step[aria-current="step"] strong {
+  color: var(--tracking-red);
+}
+.wick-tracking .tracking-step[data-completed="false"]:not([aria-current]) {
+  color: var(--tracking-caption);
+}
+.wick-tracking .tracking-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border-radius: 16px;
+  background: oklch(0.958 0.067 91);
+  color: oklch(0.49 0.134 58);
+  padding: 16px;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.wick-tracking .tracking-notice svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.wick-tracking .tracking-summary {
+  padding: 8px 17px;
+}
+.wick-tracking .tracking-summary > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  min-height: 54px;
+}
+.wick-tracking .tracking-summary > div + div {
+  border-top: 1px solid var(--tracking-line);
+}
+.wick-tracking .tracking-summary dt {
+  color: var(--tracking-caption);
+  font-size: 15px;
+}
+.wick-tracking .tracking-summary dd {
+  text-align: right;
+  font-weight: 700;
+}
+.wick-tracking .tracking-receipt .tracking-summary {
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--tracking-line);
+}
+.wick-tracking .tracking-receipt .tracking-summary > div {
+  min-height: 43px;
+  border: 0;
+}

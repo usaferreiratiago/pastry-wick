@@ -1,0 +1,361 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  KeyRound,
+  LockKeyhole,
+  PackagePlus,
+  Pencil,
+  ShieldCheck,
+  Store,
+  UserRound,
+  Users,
+} from "lucide-react";
+import type { AccessCode, Cart, Member } from "@/hooks/use-setup";
+import { t } from "@/lib/i18n";
+import { dateTime, initials, orderNumber, shortName, summary } from "../central/presentation";
+import { mensagemDeErro } from "../estados-de-lista";
+import { CodeReceipt } from "./access-code";
+import { MemberForm, Permissions } from "./member-form";
+import { cartTitle, roleLabel, streetAddress, type Controls } from "./model";
+import { Badge, Banner, Info, Ledger, LedgerRow, Note, PanelTitle, Row } from "./shared";
+
+function MemberBadge({ status }: { status: Member["status"] }) {
+  const labels = {
+    ACTIVE: t("Active", "Ativo", "Activo"),
+    SUSPENDED: t("Suspended", "Suspenso", "Suspendido"),
+    INVITED: t("Pending", "Pendente", "Pendiente"),
+  };
+  return (
+    <Badge active={status === "ACTIVE"} pending={status === "INVITED"}>
+      {labels[status]}
+    </Badge>
+  );
+}
+function assignment(member: Member, carts: Cart[]) {
+  if (member.role !== "operator") return t("All carts", "Todos os carrinhos", "Todos los carritos");
+  return (
+    carts
+      .filter((c) => member.locationIds.includes(c.id))
+      .map(cartTitle)
+      .join(", ") || t("No assigned cart", "Sem carrinho", "Sin carrito")
+  );
+}
+
+function Profile({
+  person,
+  data,
+  orders,
+  go,
+  openOrder,
+  issue,
+  session,
+  api,
+}: Controls & { person: Member; issue: () => void }) {
+  const own = person.userId === session.userId;
+  const operator = person.role === "operator";
+  const locations = data.carts.filter((c) => person.locationIds.includes(c.id));
+  const recent = orders
+    .filter(
+      (r) =>
+        r.status !== "cancelada" &&
+        (!operator ||
+          locations.some((c) =>
+            r.locationId ? r.locationId === c.id : shortName(r.local) === cartTitle(c),
+          )),
+    )
+    .sort((a, b) => b.atualizadaEm.localeCompare(a.atualizadaEm))
+    .slice(0, 3);
+  const back = () => go({ section: "team" });
+  return (
+    <div className="ws-columns">
+      <section className="cw-card ws-panel">
+        <PanelTitle
+          title={t("Profile and access", "Perfil e acesso", "Perfil y acceso")}
+          subtitle={session.rede}
+          back={back}
+        />
+        <div className="ws-person ws-tint">
+          <span className="cw-circle ws-gold">{initials(person.fullName)}</span>
+          <div>
+            <h2>{person.fullName}</h2>
+            <small>{person.email}</small>
+          </div>
+          <MemberBadge status={person.status} />
+        </div>
+        <Info name={t("Role", "Perfil", "Perfil")}>{roleLabel(person.role)}</Info>
+        <Info name={t("Cart access", "Carrinhos vinculados", "Carritos vinculados")}>
+          {assignment(person, data.carts)}
+        </Info>
+        {locations.map((cart) => (
+          <Row
+            key={cart.id}
+            visual={
+              <span className="cw-circle cw-yellow">
+                <Store size={20} />
+              </span>
+            }
+            title={cartTitle(cart)}
+            copy={streetAddress(cart)}
+            onClick={() => go({ section: "carts", view: "detail", id: cart.id })}
+          />
+        ))}
+        {operator && (
+          <Note
+            icon={LockKeyhole}
+            title={t(
+              "Access limited to assigned carts",
+              "Acesso restrito aos pontos",
+              "Acceso limitado a los puntos",
+            )}
+          >
+            {t(
+              "Assign another cart before this operator can place orders there.",
+              "Para atuar em outro carrinho, o operador precisa de um vínculo com esse ponto.",
+              "El operador necesita autorización antes de pedir para otro carrito.",
+            )}
+          </Note>
+        )}
+        {own && (
+          <small>
+            {t(
+              "Ask another manager to change your access.",
+              "Peça a outro gestor para alterar seu acesso.",
+              "Pide a otro administrador que modifique tu acceso.",
+            )}
+          </small>
+        )}
+        <footer className="ws-actions">
+          <button className="cw-button" onClick={back}>
+            <ArrowLeft size={19} />
+            {t("Back to team", "Voltar à equipe", "Volver al equipo")}
+          </button>
+          {!own && (
+            <button
+              disabled={api.busy}
+              className="cw-button cw-primary"
+              onClick={() => go({ section: "team", view: "edit", id: person.id })}
+            >
+              <Pencil size={18} />
+              {t("Edit access", "Editar acesso", "Editar acceso")}
+            </button>
+          )}
+        </footer>
+      </section>
+      <aside className="cw-card ws-panel">
+        <h3>{t("Recent cart activity", "Atividade dos carrinhos", "Actividad de los carritos")}</h3>
+        {recent.map((r) => (
+          <Row
+            key={r.id}
+            visual={
+              <span className="cw-circle cw-yellow">
+                <PackagePlus size={19} />
+              </span>
+            }
+            title={orderNumber(r) + " · " + summary(r)}
+            copy={dateTime(r.atualizadaEm) + " · " + shortName(r.local)}
+            onClick={() => openOrder(r)}
+          />
+        ))}
+        {!recent.length && (
+          <small>
+            {t("No recent orders.", "Nenhum pedido recente.", "Sin pedidos recientes.")}
+          </small>
+        )}
+        {person.status !== "SUSPENDED" && !own && (
+          <>
+            <hr />
+            <h3>
+              {person.status === "INVITED"
+                ? t("First sign-in", "Primeiro acesso", "Primer acceso")
+                : t("Password recovery", "Recuperação de senha", "Recuperación de contraseña")}
+            </h3>
+            <p className="mt-3 mb-6 text-muted-foreground">
+              {t(
+                "Verify this person’s identity first. A new code replaces the previous one.",
+                "Confirme a identidade da pessoa antes de gerar o código. Um novo código substitui o anterior.",
+                "Verifica la identidad de la persona antes de generar el código. El nuevo código sustituye al anterior.",
+              )}
+            </p>
+            <button className="cw-button ws-bottom" disabled={api.busy} onClick={issue}>
+              <KeyRound size={20} />
+              {person.status === "INVITED"
+                ? t(
+                    "Generate activation code",
+                    "Gerar código de ativação",
+                    "Generar código de activación",
+                  )
+                : t(
+                    "Generate recovery code",
+                    "Gerar código de recuperação",
+                    "Generar código de recuperación",
+                  )}
+            </button>
+          </>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+type IssueResult = { member: Member; code?: AccessCode; error?: string };
+export function Team(props: Controls) {
+  const { session, page, go, data, api } = props;
+  const [issued, setIssued] = useState<IssueResult>();
+  const lock = useRef(false);
+  const current = useRef<typeof page | null>(page);
+  useEffect(() => {
+    current.current = page;
+    if (page.view !== "code") setIssued(undefined);
+    return () => {
+      current.current = null;
+    };
+  }, [page]);
+  const { members, carts } = data;
+  const person =
+    members.find((m) => m.id === page.id) ??
+    members.find((m) => m.role === "operator") ??
+    members[0];
+  async function issue(member: Member) {
+    if (
+      current.current !== page ||
+      member.userId === session.userId ||
+      member.status === "SUSPENDED" ||
+      lock.current
+    )
+      return;
+    lock.current = true;
+    let result: IssueResult;
+    try {
+      const code = await api.issueCode(
+        member.id,
+        member.status === "INVITED" ? "activation" : "recovery",
+      );
+      result = { member, code };
+    } catch (e) {
+      result = { member, error: mensagemDeErro(e) };
+    } finally {
+      lock.current = false;
+    }
+    if (current.current === page) {
+      setIssued(result);
+      go({ section: "team", view: "code", id: member.id });
+    }
+  }
+  if (page.view === "new" || (page.view === "edit" && person?.userId !== session.userId)) {
+    return (
+      <MemberForm
+        key={page.id}
+        person={page.view === "new" ? undefined : person}
+        invite={issue}
+        api={api}
+        go={go}
+        data={data}
+        page={page}
+      />
+    );
+  }
+  if (page.view === "code" && person && issued?.member.id === person.id) {
+    if (person.status !== issued.member.status || person.role !== issued.member.role) {
+      return (
+        <section className="cw-card ws-panel">
+          <PanelTitle
+            title={person.fullName}
+            back={() => go({ section: "team", view: "detail", id: person.id })}
+          >
+            <MemberBadge status={person.status} />
+          </PanelTitle>
+          <p role="status">
+            {t(
+              "This member’s access changed. Review the profile before issuing another code.",
+              "O acesso mudou. Confira o perfil antes de gerar outro código.",
+              "El acceso ha cambiado. Revisa el perfil antes de generar otro código.",
+            )}
+          </p>
+        </section>
+      );
+    }
+    return (
+      <CodeReceipt
+        member={person}
+        code={issued.code}
+        error={issued.error ?? ""}
+        back={() => {
+          setIssued(undefined);
+          go({ section: "team" });
+        }}
+        busy={api.busy}
+        retry={() => void issue(person)}
+      />
+    );
+  }
+  if (page.view === "detail" && person)
+    return <Profile {...props} person={person} issue={() => void issue(person)} />;
+  const open = (member: Member) => go({ section: "team", view: "detail", id: member.id });
+  return (
+    <>
+      <Banner
+        title={t("Team members", "Pessoas da rede", "Personas de la red")}
+        description={t(
+          "Each person signs in to Wick with their own account.",
+          "Cada pessoa acessa a Wick com a própria conta.",
+          "Cada persona accede a Wick con su propia cuenta.",
+        )}
+        section="team"
+        add={() => go({ section: "team", view: "new" })}
+        icon={Users}
+      />
+      <div className="ws-columns">
+        <Ledger
+          title={session.rede + " · " + t("Team", "Equipe", "Equipo")}
+          labels={[
+            t("Name and role", "Nome e perfil", "Nombre y perfil"),
+            t("Assignment", "Vínculo", "Asignación"),
+            t("Access", "Acesso", "Acceso"),
+          ]}
+          empty={!person}
+          footer={
+            <>
+              <ShieldCheck size={17} />
+              {t(
+                "Roles determine allowed actions.",
+                "O perfil define as ações permitidas.",
+                "El perfil define las acciones permitidas.",
+              )}
+            </>
+          }
+        >
+          {members.map((m) => (
+            <LedgerRow
+              key={m.id}
+              title={m.fullName}
+              copy={roleLabel(m.role)}
+              visual={<span className="cw-circle cw-yellow">{initials(m.fullName)}</span>}
+              secondary={assignment(m, carts)}
+              status={<MemberBadge status={m.status} />}
+              selected={person?.id === m.id}
+              select={() => open(m)}
+            />
+          ))}
+        </Ledger>
+        {person && (
+          <aside className="cw-card ws-panel ws-preview">
+            <div className="ws-person">
+              <span className="cw-circle ws-gold">{initials(person.fullName)}</span>
+              <div>
+                <h2>{person.fullName}</h2>
+                <small>{roleLabel(person.role)}</small>
+              </div>
+              <MemberBadge status={person.status} />
+            </div>
+            <hr />
+            <Permissions role={person.role} />
+            <button className="cw-button cw-primary ws-bottom" onClick={() => open(person)}>
+              <UserRound size={19} />
+              {t("View access", "Ver acesso", "Ver acceso")}
+            </button>
+          </aside>
+        )}
+      </div>
+    </>
+  );
+}

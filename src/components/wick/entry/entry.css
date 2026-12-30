@@ -1,0 +1,204 @@
+@font-face {
+  font-family: "Fraunces";
+  src: url("/wick/fonts/fraunces-900-italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 900;
+  font-display: swap;
+}
+.entry-shell {
+  overflow-wrap: anywhere;
+  min-height: 100dvh;
+}
+.entry-shell :is(h1, h2) {
+  font-size: clamp(1.55rem, 6.9vw, 1.84rem);
+  line-height: 1.16;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.entry-shell .intro {
+  margin-top: 12px;
+  font-size: 1rem;
+  color: var(--muted-foreground);
+  line-height: 1.48;
+}
+.entry-shell .input-box {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  min-height: 55px;
+  padding: 0 16px;
+  background: white;
+  margin-top: 8px;
+  font-size: 16px;
+  color: var(--muted-foreground);
+}
+.entry-shell .input-box:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.entry-shell .input-box input {
+  width: 100%;
+  min-width: 0;
+  font-weight: 500;
+  color: var(--foreground);
+  height: 52px;
+  outline: none;
+}
+.entry-shell .input-box svg {
+  flex-shrink: 0;
+  width: 20px;
+}
+.entry-shell :is(.main-action, .alt-action, .text-action) {
+  min-height: 55px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  border-radius: 15px;
+  padding: 12px;
+}
+.entry-shell .main-action {
+  background: #c52226;
+  color: white;
+}
+.entry-shell .main-action:hover {
+  background: var(--primary);
+}
+.entry-shell .alt-action {
+  background: white;
+  border: 1px solid var(--border);
+}
+.entry-shell .alt-action:hover {
+  border-color: var(--primary);
+}
+.entry-shell .text-action {
+  color: var(--primary);
+  min-height: 44px;
+}
+.entry-banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4%;
+  padding: 36px 5% 13px 6%;
+  background: var(--primary);
+  color: white;
+}
+.entry-banner .awning {
+  display: flex;
+  position: absolute;
+  inset: 0 0 auto;
+  height: clamp(22px, 6.7vw, 33px);
+}
+.entry-banner .awning span {
+  flex: 1;
+  border-radius: 0 0 9px 9px;
+  background: #e83d35;
+}
+.entry-banner .awning span:nth-child(even) {
+  background: #fff2d4;
+}
+.entry-banner .wordmark {
+  width: 40%;
+}
+.entry-banner .cart-art {
+  width: 49%;
+  max-height: 172px;
+}
+.entry-banner .dispatch-title {
+  display: none;
+}
+.entry-shell .form-area {
+  max-width: 490px;
+  margin-inline: auto;
+  padding: clamp(24px, 6.7vw, 34px) 20px 28px;
+}
+.entry-shell .notice {
+  padding: 13px 14px;
+  display: flex;
+  gap: 9px;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.45;
+  background: #fce7dd;
+  color: #9b171e;
+}
+.entry-shell .notice svg {
+  flex-shrink: 0;
+}
+@media (min-width: 850px) {
+  .entry-shell.desktop {
+    display: grid;
+    grid-template-columns: 46.5% 1fr;
+    align-items: center;
+  }
+  .desktop .entry-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    align-self: stretch;
+    padding: clamp(72px, 10vh, 125px) 11% clamp(36px, 6vh, 72px);
+    gap: clamp(25px, 5vh, 56px);
+  }
+  .desktop .entry-banner .awning {
+    height: 39px;
+  }
+  .desktop .entry-banner .wordmark {
+    width: 182px;
+  }
+  .desktop .dispatch-title {
+    display: block;
+  }
+  .desktop .dispatch-title strong {
+    display: block;
+    font-size: clamp(40px, 4.6vw, 74px);
+    line-height: 1.13;
+    letter-spacing: -0.05em;
+    font-weight: 800;
+  }
+  .desktop .dispatch-title em {
+    display: block;
+    font-family: "Fraunces", serif;
+    color: var(--secondary);
+    font-weight: 900;
+    font-size: 1.06em;
+    line-height: 1.21;
+  }
+  .desktop .dispatch-title p {
+    max-width: 410px;
+    margin-top: clamp(26px, 5.7vh, 58px);
+    font-size: clamp(18px, 1.55vw, 23px);
+    line-height: 1.46;
+  }
+  .desktop .entry-banner .cart-art {
+    width: 77%;
+    align-self: center;
+    max-width: 380px;
+    max-height: 33vh;
+  }
+  .desktop .form-area {
+    width: min(82%, 510px);
+    max-width: none;
+    padding: 34px 20px;
+  }
+  .desktop .form-area h1 {
+    font-size: clamp(32px, 2.8vw, 42px);
+  }
+  .desktop .input-box {
+    min-height: 60px;
+  }
+  .desktop .intro {
+    margin-top: 20px;
+    font-size: 17px;
+  }
+  .desktop .main-action {
+    min-height: 59px;
+  }
+}
