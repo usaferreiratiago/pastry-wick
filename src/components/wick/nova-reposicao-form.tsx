@@ -1,0 +1,550 @@
+import { t } from "@/lib/i18n";
+import {
+  ArrowRight,
+  Clock3,
+  MapPin,
+  MessageSquareText,
+  Plus,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { useCriarReposicao, useInsumos } from "@/hooks/use-reposicoes";
+import type { Insumo, NovaReposicaoInput, Reposicao } from "@/lib/api";
+import {
+  supplyName,
+  packaging,
+  supplyImage,
+  cartName,
+  quantityLabel,
+} from "@/lib/reposicao/presentation";
+import {
+  ITENS_MAXIMOS,
+  OBSERVACAO_MAXIMA,
+  validarNovaReposicao,
+  type ErrosNovaReposicao,
+} from "@/lib/reposicao/regras";
+
+import { QuantityControl } from "./quantity-control";
+import { ListaVazia, mensagemDeErro } from "./estados-de-lista";
+import { RequestHeader, RequestReview } from "./request-review";
+import "./new-request.css";
+
+interface NewRequestProps {
+  local: string;
+  solicitante: string;
+  endereco?: string | null;
+  initialSupplyId?: string | undefined;
+  onBack?: () => void;
+  onCreate?: (request: Reposicao) => void;
+}
+
+interface LineItem {
+  insumoId: string;
+  quantidade: string;
+}
+
+interface Review {
+  request: NovaReposicaoInput;
+  catalog: Insumo[];
+  endereco: string | null;
+}
+
+function validateCatalog(review: Review, catalog: Insumo[]): ErrosNovaReposicao | null {
+  const errors = validarNovaReposicao(review.request, catalog);
+  if (errors) return errors;
+
+  const changed = review.request.itens.some(({ insumoId }) => {
+    const previous = review.catalog.find((item) => item.id === insumoId);
+    const current = catalog.find((item) => item.id === insumoId);
+    return previous?.nome !== current?.nome || previous?.unidadeMedida !== current?.unidadeMedida;
+  });
+  return changed
+    ? {
+        itens: [],
+        geral: t(
+          "The catalog changed. Review the supplies and package sizes.",
+          "O catálogo mudou. Confira os insumos e as embalagens.",
+          "El catálogo cambió. Revisa los insumos y sus presentaciones.",
+        ),
+      }
+    : null;
+}
+
+function deliveryMessage(location: string) {
+  const cart = cartName(location);
+  const point = cart.replace(/^Carrinho /, "carrinho ").replace(" · MASP", ", no MASP");
+  return t(
+    "The central team will deliver your supplies to " + cart + ".",
+    "A central vai enviar a reposição para o " + point + ".",
+    "El equipo central enviará los insumos a " + cart + ".",
+  );
+}
+
+export function NovaReposicaoForm({
+  local,
+  solicitante,
+  endereco = null,
+  initialSupplyId,
+  onBack,
+  onCreate,
+}: NewRequestProps) {
+  const supplies = useInsumos();
+  const create = useCriarReposicao();
+  const [rows, setRows] = useState<LineItem[]>(() =>
+    initialSupplyId
+      ? [
+          {
+            insumoId: initialSupplyId,
+            quantidade: String(
+              supplies.data?.find((s) => s.id === initialSupplyId)?.minQuantity ?? 1,
+            ),
+          },
+        ]
+      : [],
+  );
+  const [adding, setAdding] = useState(false);
+  const [urgent, setUrgent] = useState(false);
+  const [showNote, setShowNote] = useState(false);
+  const [note, setNote] = useState("");
+  const [errors, setErrors] = useState<ErrosNovaReposicao | null>(null);
+  const [review, setReview] = useState<Review | null>(null);
+  const [sending, setSending] = useState(false);
+  const submissionInProgress = useRef(false);
+  const attempt = useRef<{ payload: string; key: string } | null>(null);
+  const id = useId();
+  const context = useRef<{ local: string; solicitante: string; endereco: string | null } | null>(
+    null,
+  );
+
+  // Recheck after catalog refresh. The user may have signed out or changed locations.
+  useEffect(() => {
+    context.current = { local, solicitante, endereco };
+    return () => {
+      context.current = null;
+    };
+  }, [local, solicitante, endereco]);
+
+  function choose(insumoId: string) {
+    const row = {
+      insumoId,
+      quantidade: String(supplies.data?.find((s) => s.id === insumoId)?.minQuantity ?? 1),
+    };
+    setRows(adding ? [...rows, row] : [row]);
+    setAdding(false);
+    setErrors(null);
+  }
+
+  function remove(insumoId: string) {
+    setRows((existing) => existing.filter((row) => row.insumoId !== insumoId));
+    setErrors(null);
+  }
+
+  function reviewRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supplies.data || submissionInProgress.current) return;
+
+    const request: NovaReposicaoInput = {
+      local,
+      solicitante,
+      prioridade: urgent ? "urgente" : "normal",
+      observacao: note.trim(),
+      itens: rows.map((row) => ({
+        insumoId: row.insumoId,
+        quantidade: row.quantidade.trim() === "" ? Number.NaN : Number(row.quantidade),
+      })),
+    };
+    const issues = validarNovaReposicao(request, supplies.data);
+    setErrors(issues);
+    if (!issues) {
+      setReview({ request, catalog: supplies.data, endereco });
+    } else {
+      const index = issues.itens.findIndex(Boolean);
+      event.currentTarget
+        .querySelectorAll<HTMLInputElement>('input[type="number"]')
+        [index]?.focus();
+    }
+  }
+
+  function isCurrent(review: Review) {
+    const active = context.current;
+    if (!active) return false;
+    if (
+      review.request.local !== active.local ||
+      review.request.solicitante !== active.solicitante ||
+      review.endereco !== active.endereco
+    ) {
+      setErrors({
+        itens: [],
+        geral: t(
+          "The destination or requester changed. Review the request.",
+          "O destino ou solicitante mudou. Revise o pedido.",
+          "El destino o el solicitante cambió. Revisa la solicitud.",
+        ),
+      });
+      setReview(null);
+      return false;
+    }
+    return true;
+  }
+
+  async function send() {
+    if (!review || submissionInProgress.current || !isCurrent(review)) return;
+    const { request } = review;
+
+    // A second click may arrive before React renders the pending state.
+    submissionInProgress.current = true;
+    setSending(true);
+    try {
+      const current = await supplies.refetch({ throwOnError: true });
+      if (!isCurrent(review)) return;
+      if (!current.data)
+        throw new Error(
+          t(
+            "Could not verify the catalog.",
+            "Não foi possível verificar o catálogo.",
+            "No se pudo verificar el catálogo.",
+          ),
+        );
+      const issues = validateCatalog(review, current.data);
+      if (issues) {
+        setErrors(issues);
+        setReview(null);
+        return;
+      }
+
+      // Keep the key if the operator returns to review after an error without changing the payload.
+      const payload = JSON.stringify(request);
+      if (attempt.current?.payload !== payload) {
+        attempt.current = { payload, key: crypto.randomUUID() };
+      }
+      const created = await create.mutateAsync({
+        ...request,
+        idempotencyKey: attempt.current.key,
+      });
+      attempt.current = null;
+      if (!isCurrent(review)) return;
+      setReview(null);
+      setRows([]);
+      setUrgent(false);
+      setShowNote(false);
+      setNote("");
+      if (onCreate) onCreate(created);
+      else
+        toast.success(
+          t(
+            "Request sent to the central team.",
+            "Reposição solicitada. A central já pode assumir.",
+            "Solicitud enviada al equipo central.",
+          ),
+        );
+    } catch (error) {
+      toast.error(mensagemDeErro(error));
+    } finally {
+      submissionInProgress.current = false;
+      setSending(false);
+    }
+  }
+
+  if (review) {
+    return (
+      <RequestReview
+        {...review}
+        sending={sending}
+        onEdit={() => setReview(null)}
+        onSend={() => void send()}
+      />
+    );
+  }
+
+  const catalog = supplies.data ?? [];
+  const first = rows[0];
+  const firstSupply = catalog.find((i) => i.id === first?.insumoId);
+  const unavailable = rows.length === 1 && !firstSupply;
+  const selected = new Set(rows.map((row) => row.insumoId));
+
+  if (!first || adding || unavailable || !supplies.data) {
+    return (
+      <section className="wick-new-request">
+        <RequestHeader
+          title={
+            adding
+              ? t("Add supply", "Adicionar insumo", "Añadir insumo")
+              : t("New request", "Nova reposição", "Nueva solicitud")
+          }
+          onBack={adding ? () => setAdding(false) : onBack}
+        />
+        <h2 className="mt-10 text-[28px] leading-tight">
+          {t("What do you need?", "O que está faltando?", "¿Qué hace falta?")}
+        </h2>
+        <p className="mt-4 mb-7 text-(--request-caption)">
+          {adding
+            ? t(
+                "Choose another supply for this request.",
+                "Escolha outro insumo para o pedido.",
+                "Elige otro insumo para la solicitud.",
+              )
+            : t(
+                "Choose a supply to get started.",
+                "Escolha um insumo para começar.",
+                "Elige un insumo para empezar.",
+              )}
+        </p>
+        {supplies.isPending ? (
+          <div
+            role="status"
+            aria-label={t("Loading supplies", "Carregando insumos", "Cargando insumos")}
+            className="grid grid-cols-2 gap-3"
+          >
+            {[1, 2, 3, 4].map((n) => (
+              <Skeleton key={n} className="h-48 rounded-[18px]" />
+            ))}
+          </div>
+        ) : supplies.isError ? (
+          <div role="alert">
+            <p className="font-semibold">
+              {t(
+                "Could not load supplies.",
+                "Não foi possível carregar os insumos.",
+                "No se pudieron cargar los insumos.",
+              )}
+            </p>
+            <p className="mt-1 text-(--request-caption)">{mensagemDeErro(supplies.error)}</p>
+            <Button variant="outline" className="mt-3" onClick={() => void supplies.refetch()}>
+              {t("Try again", "Tentar de novo", "Volver a intentar")}
+            </Button>
+          </div>
+        ) : catalog.length === 0 ? (
+          <ListaVazia
+            titulo={t(
+              "No supplies available.",
+              "Nenhum insumo disponível.",
+              "No hay insumos disponibles.",
+            )}
+          >
+            {t(
+              "Ask the central team to update the catalog.",
+              "Consulte a central para atualizar o catálogo.",
+              "Pide al equipo central que actualice el catálogo.",
+            )}
+          </ListaVazia>
+        ) : (
+          <>
+            {unavailable && (
+              <p className="mb-4 text-destructive" role="alert">
+                {t(
+                  "This supply is no longer in the catalog. Choose another.",
+                  "Este insumo não está no catálogo. Escolha outro.",
+                  "Este insumo ya no está en el catálogo. Elige otro.",
+                )}
+              </p>
+            )}
+            <ul className="grid grid-cols-2 gap-x-3 gap-y-3.5">
+              {catalog.map((supply) => (
+                <li key={supply.id}>
+                  <button
+                    type="button"
+                    className="supply-choice h-full w-full"
+                    disabled={selected.has(supply.id)}
+                    onClick={() => choose(supply.id)}
+                  >
+                    <img src={supplyImage(supply.nome)} alt="" />
+                    <span className="mx-1 mt-3 text-[17px] leading-tight font-bold">
+                      {supplyName(supply.nome)}
+                    </span>
+                    <span className="mx-1 mt-1.5 text-sm text-(--request-caption)">
+                      {packaging(supply.unidadeMedida)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <p className="mt-[53px] flex min-h-[77px] items-start gap-3 rounded-2xl bg-(--request-yellow) p-4 text-[15px] leading-[1.4] font-semibold text-[oklch(0.5_0.14_58)]">
+          <MapPin size={20} aria-hidden="true" className="mt-0.5 shrink-0" />
+          {deliveryMessage(local)}
+        </p>
+      </section>
+    );
+  }
+
+  const summary =
+    firstSupply && rows.length === 1
+      ? quantityLabel({ ...firstSupply, quantidade: Number(first.quantidade) })
+      : rows.length + t(" supplies", " insumos", " insumos");
+  const canAdd = rows.length < Math.min(ITENS_MAXIMOS, catalog.length);
+
+  return (
+    <form onSubmit={reviewRequest} noValidate className="wick-new-request">
+      <RequestHeader
+        title={t("Request supplies", "Pedir reposição", "Solicitar insumos")}
+        onBack={initialSupplyId && onBack ? onBack : () => setRows([])}
+      />
+      <ul className="mt-[29px] space-y-6">
+        {rows.map((row, index) => {
+          const supply = catalog.find((i) => i.id === row.insumoId);
+          const error = errors?.itens[index];
+          const errorId = `${id}-error-${index}`;
+          return (
+            <li key={row.insumoId}>
+              <div className="flex min-h-[143px] items-center justify-between gap-2 rounded-[20px] bg-primary py-3 pr-3 pl-[18px] text-white">
+                <div>
+                  <h2 className="text-2xl">
+                    {supply
+                      ? supplyName(supply.nome)
+                      : t("Unavailable supply", "Insumo indisponível", "Insumo no disponible")}
+                  </h2>
+                  {supply && <p className="mt-3">{packaging(supply.unidadeMedida)}</p>}
+                  {rows.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label={
+                        t("Remove item ", "Remover insumo ", "Quitar insumo ") + (index + 1)
+                      }
+                      className="flex items-center gap-2 text-sm font-semibold"
+                      onClick={() => remove(row.insumoId)}
+                    >
+                      <Trash2 size={16} aria-hidden="true" /> {t("Remove", "Remover", "Quitar")}
+                    </button>
+                  )}
+                </div>
+                <img
+                  src={supplyImage(supply?.nome ?? "")}
+                  alt=""
+                  className="size-[119px] max-w-[43%] object-contain"
+                />
+              </div>
+              <QuantityControl
+                minimum={supply?.minQuantity}
+                maximum={supply?.maxQuantity}
+                itemNumber={index + 1}
+                value={row.quantidade}
+                errorId={error ? errorId : undefined}
+                onChange={(value) => {
+                  setRows((existing) =>
+                    existing.map((l) =>
+                      l.insumoId === row.insumoId ? { ...l, quantidade: value } : l,
+                    ),
+                  );
+                  setErrors(null);
+                }}
+              />
+              {error && (
+                <p id={errorId} role="alert" className="mt-2 text-sm text-destructive">
+                  {error}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      <fieldset className="mt-9">
+        <legend className="text-[21px] font-bold tracking-tight">
+          {t("How much is left?", "Quanto ainda tem?", "¿Cuánto queda?")}
+        </legend>
+        <div className="mt-3.5 grid grid-cols-2 gap-3">
+          <button
+            className="request-option"
+            type="button"
+            aria-pressed={!urgent}
+            onClick={() => setUrgent(false)}
+          >
+            <Clock3 aria-hidden="true" size={18} /> {t("Running low", "Acabando", "Queda poco")}
+          </button>
+          <button
+            className="request-option urgent"
+            type="button"
+            aria-pressed={urgent}
+            onClick={() => setUrgent(true)}
+          >
+            <TriangleAlert aria-hidden="true" size={18} /> {t("Out of stock", "Acabou", "Agotado")}
+          </button>
+        </div>
+        <p className="mt-5 text-[15px] leading-[1.4] text-(--request-caption)">
+          {t(
+            "If you’re out of stock, the central team gets an urgent request.",
+            "Se o insumo acabou, a central recebe um pedido urgente.",
+            "Si se agotó el insumo, el equipo central recibirá una solicitud urgente.",
+          )}
+        </p>
+      </fieldset>
+      <div className="mt-2 flex flex-wrap justify-between gap-x-2 text-sm font-semibold text-primary">
+        <button
+          type="button"
+          className="flex items-center gap-1.5"
+          onClick={() => setAdding(true)}
+          disabled={!canAdd}
+        >
+          <Plus size={17} aria-hidden="true" />{" "}
+          {t("Add supply", "Adicionar insumo", "Añadir insumo")}
+        </button>
+        <button
+          type="button"
+          aria-expanded={showNote}
+          aria-controls={id}
+          className="flex items-center gap-1.5"
+          onClick={() => setShowNote(!showNote)}
+        >
+          <MessageSquareText size={16} aria-hidden="true" /> {t("Note", "Observação", "Nota")}
+        </button>
+      </div>
+      <div id={id} hidden={!showNote} className="my-2">
+        <Textarea
+          value={note}
+          aria-label={t("Note (optional)", "Observação (opcional)", "Nota (opcional)")}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={OBSERVACAO_MAXIMA}
+          rows={3}
+          placeholder={t(
+            "Please deliver the ice before lunch.",
+            "O gelo precisa chegar antes do almoço.",
+            "El hielo debe llegar antes del almuerzo.",
+          )}
+          aria-invalid={errors?.observacao ? true : undefined}
+          className="bg-card"
+        />
+        <p className="mt-1 text-right text-xs text-(--request-caption) tabular-nums">
+          {note.length}/{OBSERVACAO_MAXIMA}
+        </p>
+        {errors?.observacao && (
+          <p role="alert" className="text-sm text-destructive">
+            {errors.observacao}
+          </p>
+        )}
+      </div>
+      {errors?.geral && (
+        <p role="alert" className="my-3 text-sm text-destructive">
+          {errors.geral}
+        </p>
+      )}
+      <footer className="mt-auto pt-2">
+        <div
+          className="mb-8 flex items-center justify-between gap-2 border-t border-(--request-line) pt-6"
+          aria-live="polite"
+        >
+          <strong className="text-lg">{summary}</strong>
+          <span
+            className={
+              urgent
+                ? "text-[15px] font-bold text-(--request-alert)"
+                : "text-[15px] font-semibold text-(--request-caption)"
+            }
+          >
+            {urgent ? t("Urgent", "Urgente", "Urgente") : "Normal"}
+          </span>
+        </div>
+        <Button type="submit" className="send-request">
+          <ArrowRight aria-hidden="true" className="size-5!" />{" "}
+          {t("Review request", "Revisar pedido", "Revisar solicitud")}
+        </Button>
+      </footer>
+    </form>
+  );
+}
