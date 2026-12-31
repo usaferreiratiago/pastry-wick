@@ -35,17 +35,37 @@ import {
 } from "./shared";
 import { cartTitle, districtAddress, streetAddress, type Controls } from "./model";
 
+const ADDRESS_ALIASES: Array<[RegExp, string]> = [
+  [/\bav\.?\b/g, "avenida"],
+  [/\br\.?\b/g, "rua"],
+  [/\bal\.?\b/g, "alameda"],
+  [/\btv\.?\b/g, "travessa"],
+  [/\brod\.?\b/g, "rodovia"],
+];
+
 function normalize(value: string) {
-  return value
+  let out = value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
+    .replace(/#+/g, " ")
+    .replace(/([a-z]+)\.([a-z0-9]+)/g, "$1 $2")
+    .replace(/[.,/\\-]+/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
+
+  for (const [pattern, replacement] of ADDRESS_ALIASES) {
+    out = out.replace(pattern, replacement);
+  }
+
+  return out.replace(/\s+/g, " ").trim();
 }
 
 function matchesCart(cart: Cart, query: string) {
-  const term = normalize(query);
-  if (!term) return true;
+  const normalizedQuery = normalize(query);
+  if (!normalizedQuery) return true;
+
+  const tokens = normalizedQuery.split(" ").filter(Boolean);
   const haystack = normalize(
     [
       cart.code,
@@ -62,7 +82,9 @@ function matchesCart(cart: Cart, query: string) {
       .filter(Boolean)
       .join(" "),
   );
-  return haystack.includes(term);
+
+  const compactHaystack = haystack.replace(/\s+/g, "");
+  return tokens.every((token) => haystack.includes(token) || compactHaystack.includes(token));
 }
 
 function Active({ cart }: { cart: Cart }) {
