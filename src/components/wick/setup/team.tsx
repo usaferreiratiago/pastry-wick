@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  ChevronRight,
   KeyRound,
   LockKeyhole,
   PackagePlus,
@@ -234,6 +235,7 @@ export function Team(props: Controls) {
   const { session, page, go, data, api } = props;
   const [issued, setIssued] = useState<IssueResult>();
   const [search, setSearch] = useState("");
+  const [selectedMemberId, setSelectedMemberId] = useState<string | undefined>(undefined);
   const lock = useRef(false);
   const current = useRef<typeof page | null>(page);
   useEffect(() => {
@@ -249,6 +251,7 @@ export function Team(props: Controls) {
     [members, carts, search],
   );
   const listPerson =
+    filteredMembers.find((m) => m.id === selectedMemberId) ??
     filteredMembers.find((m) => m.id === page.id) ??
     filteredMembers.find((m) => m.role === "operator") ??
     filteredMembers[0];
@@ -376,6 +379,13 @@ export function Team(props: Controls) {
           )}
         </div>
       </div>
+      <style>{`
+        .team-row-no-chevron .cw-chevron,
+        .team-row-no-chevron [data-chevron],
+        .team-row-no-chevron svg.lucide-chevron-right:first-of-type {
+          display: none;
+        }
+      `}</style>
       <div className="ws-columns">
         <Ledger
           title={session.rede + " · " + t("Team", "Equipe", "Equipo")}
@@ -403,16 +413,38 @@ export function Team(props: Controls) {
           }
         >
           {filteredMembers.map((m) => (
-            <LedgerRow
-              key={m.id}
-              title={m.fullName}
-              copy={roleLabel(m.role)}
-              visual={<span className="cw-circle cw-yellow">{initials(m.fullName)}</span>}
-              secondary={assignment(m, carts)}
-              status={<MemberBadge status={m.status} />}
-              selected={listPerson?.id === m.id}
-              select={() => open(m)}
-            />
+            <div key={m.id} className="flex items-center gap-1">
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => setSelectedMemberId(m.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setSelectedMemberId(m.id);
+                  }
+                }}
+                className="team-row-no-chevron min-w-0 flex-1 cursor-pointer"
+              >
+                <LedgerRow
+                  title={m.fullName}
+                  copy={roleLabel(m.role)}
+                  visual={<span className="cw-circle cw-yellow">{initials(m.fullName)}</span>}
+                  secondary={assignment(m, carts)}
+                  status={<MemberBadge status={m.status} />}
+                  selected={listPerson?.id === m.id}
+                  select={() => setSelectedMemberId(m.id)}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => open(m)}
+                aria-label={t(`Open ${m.fullName}`, `Abrir ${m.fullName}`, `Abrir ${m.fullName}`)}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted/70 hover:text-foreground"
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
           ))}
         </Ledger>
         {listPerson && (

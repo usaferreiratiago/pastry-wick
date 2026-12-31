@@ -1,5 +1,14 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, Boxes, Package, Pencil, Search, Smartphone, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Boxes,
+  ChevronRight,
+  Package,
+  Pencil,
+  Search,
+  Smartphone,
+  X,
+} from "lucide-react";
 import type { Supply } from "@/hooks/use-setup";
 import { t } from "@/lib/i18n";
 import { packaging, quantityLabel, supplyImage, supplyName } from "@/lib/reposicao/presentation";
@@ -520,11 +529,15 @@ function SupplySaved({
 export function Supplies({ page, api, session, data, go }: Controls) {
   const supplies = data.supplies as SupplyWithIcon[];
   const [search, setSearch] = useState("");
+  const [selectedSupplyId, setSelectedSupplyId] = useState<string | undefined>(undefined);
   const filteredSupplies = useMemo(
     () => supplies.filter((s) => matchesSupply(s, search)),
     [supplies, search],
   );
-  const listItem = filteredSupplies.find((s) => s.id === page.id) ?? filteredSupplies[0];
+  const listItem =
+    filteredSupplies.find((s) => s.id === selectedSupplyId) ??
+    filteredSupplies.find((s) => s.id === page.id) ??
+    filteredSupplies[0];
   const item = supplies.find((s) => s.id === page.id) ?? listItem;
   if (page.view === "edit" || page.view === "new")
     return (
@@ -578,6 +591,13 @@ export function Supplies({ page, api, session, data, go }: Controls) {
           )}
         </div>
       </div>
+      <style>{`
+        .supply-row-no-chevron .cw-chevron,
+        .supply-row-no-chevron [data-chevron],
+        .supply-row-no-chevron svg.lucide-chevron-right:first-of-type {
+          display: none;
+        }
+      `}</style>
       <div className="ws-columns">
         <Ledger
           title={t("Dispatch supplies", "Insumos da central", "Insumos de la central")}
@@ -605,15 +625,41 @@ export function Supplies({ page, api, session, data, go }: Controls) {
           }
         >
           {filteredSupplies.map((s) => (
-            <LedgerRow
-              key={s.id}
-              title={resolveSupplyName(s.name)}
-              visual={<Illustration name={s.name} icon={s.icon} />}
-              secondary={packaging(packageUnit(s))}
-              status={<Availability active={s.active} />}
-              selected={listItem?.id === s.id}
-              select={() => edit(s)}
-            />
+            <div key={s.id} className="flex items-center gap-1">
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => setSelectedSupplyId(s.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setSelectedSupplyId(s.id);
+                  }
+                }}
+                className="supply-row-no-chevron min-w-0 flex-1 cursor-pointer"
+              >
+                <LedgerRow
+                  title={resolveSupplyName(s.name)}
+                  visual={<Illustration name={s.name} icon={s.icon} />}
+                  secondary={packaging(packageUnit(s))}
+                  status={<Availability active={s.active} />}
+                  selected={listItem?.id === s.id}
+                  select={() => setSelectedSupplyId(s.id)}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => edit(s)}
+                aria-label={t(
+                  `Edit ${resolveSupplyName(s.name)}`,
+                  `Editar ${resolveSupplyName(s.name)}`,
+                  `Editar ${resolveSupplyName(s.name)}`,
+                )}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted/70 hover:text-foreground"
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
           ))}
         </Ledger>
         {listItem && (
