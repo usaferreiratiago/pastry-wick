@@ -314,25 +314,33 @@ export function NovaReposicaoForm({
               )}
         </p>
         {supplies.isPending ? (
-          <div
+          <ul
             role="status"
             aria-label={t("Loading supplies", "Carregando insumos", "Cargando insumos")}
             className="grid grid-cols-2 gap-x-3 gap-y-3.5"
           >
             {PENDING_SUPPLIES.map((item) => (
-              <div
-                key={item.key}
-                className="supply-choice pointer-events-none flex h-full w-full flex-col items-center justify-center opacity-75"
-              >
-                <img src={item.src} alt="" className="h-16 w-16 object-contain opacity-60" />
-                <span className="mx-1 mt-3 text-[17px] leading-tight font-bold">
-                  {item.label()}
-                </span>
-                <Skeleton className="mt-2 h-4 w-20 rounded-md" />
-              </div>
+              <li key={item.key}>
+                <div className="supply-choice pointer-events-none flex h-full w-full flex-col items-center justify-center opacity-75">
+                  <img
+                    src={item.src}
+                    alt=""
+                    className="h-16 w-16 object-contain opacity-60"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (img.dataset["fallbackApplied"]) return;
+                      img.dataset["fallbackApplied"] = "1";
+                      img.src = "/wick/box.svg";
+                    }}
+                  />
+                  <span className="mx-1 mt-3 text-[17px] leading-tight font-bold">
+                    {item.label()}
+                  </span>
+                  <Skeleton className="mt-2 h-4 w-20 rounded-md" />
+                </div>
+              </li>
             ))}
-            <Skeleton className="h-48 rounded-[18px]" />
-          </div>
+          </ul>
         ) : supplies.isError ? (
           <div role="alert">
             <p className="font-semibold">
@@ -381,7 +389,16 @@ export function NovaReposicaoForm({
                     disabled={selected.has(supply.id)}
                     onClick={() => choose(supply.id)}
                   >
-                    <img src={supplyImage(supply.nome)} alt="" />
+                    <img
+                      src={supplyImage(supply.nome)}
+                      alt=""
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        if (img.dataset["fallbackApplied"]) return;
+                        img.dataset["fallbackApplied"] = "1";
+                        img.src = "/wick/box.svg";
+                      }}
+                    />
                     <span className="mx-1 mt-3 text-[17px] leading-tight font-bold">
                       {supplyName(supply.nome)}
                     </span>
@@ -446,6 +463,12 @@ export function NovaReposicaoForm({
                   src={supplyImage(supply?.nome ?? "")}
                   alt=""
                   className="size-29.75 max-w-[43%] object-contain"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (img.dataset["fallbackApplied"]) return;
+                    img.dataset["fallbackApplied"] = "1";
+                    img.src = "/wick/box.svg";
+                  }}
                 />
               </div>
               <QuantityControl
