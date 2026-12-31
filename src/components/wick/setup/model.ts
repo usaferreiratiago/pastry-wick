@@ -24,6 +24,15 @@ export type Controls = SetupProps & {
   api: ReturnType<typeof useSetup>;
 };
 
+export type TaxIdCountry = "BR" | "OTHER";
+
+export type MemberExtraFields = {
+  taxIdCountry?: TaxIdCountry | undefined;
+  cpf?: string | undefined;
+  ssn?: string | undefined;
+  avatarUrl?: string | undefined;
+};
+
 export function sectionName(section: SetupSection) {
   return {
     overview: t("Set up dispatch", "Configurar a central", "Configurar la central"),
@@ -101,4 +110,39 @@ export function roleLabel(role: Member["role"]) {
     dispatch: t("Dispatcher", "Atendente da central", "Responsable de despacho"),
     manager: t("Manager", "Gestor", "Administrador"),
   }[role];
+}
+
+export function formatCpf(value: string) {
+  const digits = value.replace(/\D+/g, "").slice(0, 11);
+  return digits
+    .replace(/(\d{3})(\d)/, "$1.$2")
+    .replace(/(\d{3})(\d)/, "$1.$2")
+    .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+}
+
+export function isValidCpf(value: string) {
+  const digits = value.replace(/\D+/g, "");
+  if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return false;
+
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += Number(digits[i]) * (10 - i);
+  let check = (sum * 10) % 11;
+  if (check === 10) check = 0;
+  if (check !== Number(digits[9])) return false;
+
+  sum = 0;
+  for (let i = 0; i < 10; i++) sum += Number(digits[i]) * (11 - i);
+  check = (sum * 10) % 11;
+  if (check === 10) check = 0;
+  return check === Number(digits[10]);
+}
+
+export function formatSsn(value: string) {
+  const digits = value.replace(/\D+/g, "").slice(0, 9);
+  return digits.replace(/(\d{3})(\d)/, "$1-$2").replace(/(\d{3}-\d{2})(\d)/, "$1-$2");
+}
+
+export function isValidSsn(value: string) {
+  const digits = value.replace(/\D+/g, "");
+  return digits.length === 9 && !/^0{9}$/.test(digits);
 }

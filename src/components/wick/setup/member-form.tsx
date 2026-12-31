@@ -1,9 +1,35 @@
-import { useState } from "react";
-import { CircleCheck, KeyRound, LockKeyhole, Mail, Store, UserRound } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import {
+  Camera,
+  CircleCheck,
+  FileText,
+  KeyRound,
+  LockKeyhole,
+  Mail,
+  Store,
+  Trash2,
+  UserRound,
+} from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { Member, MemberInput } from "@/hooks/use-setup";
-import { cartTitle, roleLabel, streetAddress, type Controls } from "./model";
+import { initials } from "../central/presentation";
+import {
+  cartTitle,
+  formatCpf,
+  formatSsn,
+  isValidCpf,
+  isValidSsn,
+  roleLabel,
+  streetAddress,
+  type Controls,
+  type MemberExtraFields,
+  type TaxIdCountry,
+} from "./model";
 import { Editor, Field, Note, PanelTitle, Row, Toggle } from "./shared";
+
+type MemberDraft = MemberInput & MemberExtraFields;
+
+const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
 export function Permissions({ role }: { role: Member["role"] }) {
   const operator = role === "operator";
@@ -77,11 +103,20 @@ export function MemberForm({
   invite: (member: Member) => Promise<void>;
 }) {
   const locations = data.carts.filter((c) => c.active);
-  const [draft, setDraft] = useState<MemberInput>(() =>
-    person
+  const fileInputId = useId();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [draft, setDraft] = useState<MemberDraft>(() => {
+    const ext = (person ?? {}) as MemberDraft;
+    const initialCountry: TaxIdCountry = ext.taxIdCountry ?? (ext.ssn && !ext.cpf ? "OTHER" : "BR");
+    return person
       ? {
           ...person,
           locationIds: person.locationIds.filter((id) => locations.some((c) => c.id === id)),
+          taxIdCountry: initialCountry,
+          cpf: formatCpf(ext.cpf ?? ""),
+          ssn: formatSsn(ext.ssn ?? ""),
+          avatarUrl: ext.avatarUrl ?? "",
         }
       : {
           fullName: "",
@@ -89,19 +124,96 @@ export function MemberForm({
           role: "operator",
           locationIds: locations.filter((c) => c.id === page.cartId).map((c) => c.id),
           status: "INVITED",
-        },
-  );
+          taxIdCountry: "BR",
+          cpf: "",
+          ssn: "",
+          avatarUrl: "",
+        };
+  });
+  const [photoError, setPhotoError] = useState<string | null>(null);
+
   const operator = draft.role === "operator";
+  const isBrazil = (draft.taxIdCountry ?? "BR") === "BR";
   const selected = locations.filter((c) => draft.locationIds.includes(c.id));
   const cancel = () =>
     go(person ? { section: "team", id: person.id, view: "detail" } : { section: "team" });
+
   function toggle(id: string, add: boolean) {
     setDraft({
       ...draft,
       locationIds: add ? [...draft.locationIds, id] : draft.locationIds.filter((i) => i !== id),
     });
   }
+
+  function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.currentTarget.files?.[0];
+    if (!file) return;
+    setPhotoError(null);
+
+    if (!file.type.startsWith("image/")) {
+      setPhotoError(
+        t(
+          "Select a valid image file (PNG, JPG or WebP).",
+          "Selecione uma imagem válida (PNG, JPG ou WebP).",
+          "Selecciona una imagen válida (PNG, JPG o WebP).",
+        ),
+      );
+      return;
+    }
+
+    if (file.size > MAX_AVATAR_BYTES) {
+      setPhotoError(
+        t(
+          "Photo must be 2 MB or smaller.",
+          "A foto deve ter no máximo 2 MB.",
+          "La foto debe pesar 2 MB o menos.",
+        ),
+      );
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setDraft((prev) => ({ ...prev, avatarUrl: reader.result as string }));
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function clearPhoto() {
+    setPhotoError(null);
+    setDraft((prev) => ({ ...prev, avatarUrl: "" }));
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
   async function save() {
+    if (!draft.fullName.trim()) {
+      throw new Error(
+        t("Enter the full name.", "Informe o nome completo.", "Ingresa el nombre completo."),
+      );
+    }
+
+    if (isBrazil) {
+      if (!isValidCpf(draft.cpf ?? "")) {
+        throw new Error(
+          t(
+            "Enter a valid Brazilian CPF.",
+            "Informe um CPF brasileiro válido.",
+            "Ingresa un CPF brasileño válido.",
+          ),
+        );
+      }
+    } else if (!isValidSsn(draft.ssn ?? "")) {
+      throw new Error(
+        t(
+          "Enter a valid Social Security Number.",
+          "Informe um Social Security válido.",
+          "Ingresa un Social Security válido.",
+        ),
+      );
+    }
+
     if (operator && selected.length > 100)
       throw new Error(
         t(
@@ -110,15 +222,23 @@ export function MemberForm({
           "Selecciona hasta 100 carritos.",
         ),
       );
-    const saved = await api.saveMember({
+
+    const payload: MemberDraft = {
       ...draft,
       email: draft.email.trim(),
       fullName: draft.fullName.trim(),
       locationIds: operator ? selected.map((cart) => cart.id) : [],
-    });
+      taxIdCountry: isBrazil ? "BR" : "OTHER",
+      cpf: isBrazil ? formatCpf(draft.cpf ?? "") : "",
+      ssn: !isBrazil ? formatSsn(draft.ssn ?? "") : "",
+      avatarUrl: draft.avatarUrl ?? "",
+    };
+
+    const saved = await api.saveMember(payload as MemberInput);
     if (person) go({ section: "team", view: "detail", id: saved.id });
     else await invite(saved);
   }
+
   return (
     <div className="ws-columns">
       <Editor
@@ -140,6 +260,69 @@ export function MemberForm({
           )}
           back={cancel}
         />
+
+        <div className="mb-5 flex flex-wrap items-center gap-4 rounded-2xl border p-4">
+          <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted">
+            {draft.avatarUrl ? (
+              <img
+                src={draft.avatarUrl}
+                alt={draft.fullName || t("Profile photo", "Foto de perfil", "Foto de perfil")}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <span className="cw-circle ws-gold">
+                {draft.fullName.trim() ? initials(draft.fullName) : <UserRound size={22} />}
+              </span>
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">
+              {t("Profile photo", "Foto de perfil", "Foto de perfil")}
+            </p>
+            <small className="block text-muted-foreground">
+              {t(
+                "PNG, JPG or WebP up to 2 MB.",
+                "PNG, JPG ou WebP até 2 MB.",
+                "PNG, JPG o WebP hasta 2 MB.",
+              )}
+            </small>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <input
+                ref={fileInputRef}
+                id={fileInputId}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handlePhotoChange}
+                className="sr-only"
+              />
+              <label
+                htmlFor={fileInputId}
+                className="cw-button inline-flex cursor-pointer items-center gap-1.5 text-xs"
+              >
+                <Camera size={15} />
+                {draft.avatarUrl
+                  ? t("Change photo", "Trocar foto", "Cambiar foto")
+                  : t("Upload photo", "Adicionar foto", "Subir foto")}
+              </label>
+              {draft.avatarUrl && (
+                <button
+                  type="button"
+                  onClick={clearPhoto}
+                  className="cw-button inline-flex items-center gap-1.5 text-xs text-destructive"
+                >
+                  <Trash2 size={15} />
+                  {t("Remove photo", "Remover foto", "Quitar foto")}
+                </button>
+              )}
+            </div>
+            {photoError && (
+              <p role="alert" className="mt-1.5 text-xs text-destructive">
+                {photoError}
+              </p>
+            )}
+          </div>
+        </div>
+
         <Field
           icon={UserRound}
           label={t("Full name", "Nome completo", "Nombre completo")}
@@ -156,6 +339,57 @@ export function MemberForm({
           value={draft.email}
           onChange={(e) => setDraft({ ...draft, email: e.currentTarget.value })}
         />
+
+        <label className="ws-field">
+          <span>{t("Document country", "País do documento", "País del documento")}</span>
+          <select
+            value={draft.taxIdCountry ?? "BR"}
+            onChange={(e) =>
+              setDraft({
+                ...draft,
+                taxIdCountry: e.currentTarget.value as TaxIdCountry,
+              })
+            }
+          >
+            <option value="BR">{t("Brazil (CPF)", "Brasil (CPF)", "Brasil (CPF)")}</option>
+            <option value="OTHER">
+              {t(
+                "Other countries (Social Security)",
+                "Outros países (Social Security)",
+                "Otros países (Social Security)",
+              )}
+            </option>
+          </select>
+        </label>
+
+        {isBrazil ? (
+          <Field
+            icon={FileText}
+            label={t("CPF (required)", "CPF (obrigatório)", "CPF (obligatorio)")}
+            required
+            inputMode="numeric"
+            maxLength={14}
+            placeholder="000.000.000-00"
+            value={draft.cpf ?? ""}
+            onChange={(e) => setDraft({ ...draft, cpf: formatCpf(e.currentTarget.value) })}
+          />
+        ) : (
+          <Field
+            icon={FileText}
+            label={t(
+              "Social Security (required)",
+              "Social Security (obrigatório)",
+              "Social Security (obligatorio)",
+            )}
+            required
+            inputMode="numeric"
+            maxLength={11}
+            placeholder="000-00-0000"
+            value={draft.ssn ?? ""}
+            onChange={(e) => setDraft({ ...draft, ssn: formatSsn(e.currentTarget.value) })}
+          />
+        )}
+
         <h3>{t("Role and access", "Perfil e ponto de trabalho", "Perfil y punto de trabajo")}</h3>
         <label className="ws-field">
           <span>{t("Role", "Perfil", "Perfil")}</span>
@@ -237,6 +471,18 @@ export function MemberForm({
           title={t("Permissions", "Permissões", "Permisos")}
           subtitle={roleLabel(draft.role)}
         />
+        <div className="ws-person mb-5 border-b pb-4">
+          <div className="min-w-0">
+            <strong className="block truncate">
+              {draft.fullName.trim() || t("New member", "Novo membro", "Nuevo miembro")}
+            </strong>
+            <small className="block truncate text-muted-foreground">
+              {isBrazil
+                ? `${t("CPF", "CPF", "CPF")}: ${draft.cpf || "—"}`
+                : `${t("Social Security", "Social Security", "Social Security")}: ${draft.ssn || "—"}`}
+            </small>
+          </div>
+        </div>
         {operator && selected.length > 0 && (
           <div className="mb-5 border-b pb-4">
             {selected.map((c) => (

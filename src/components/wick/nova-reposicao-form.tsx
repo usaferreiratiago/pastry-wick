@@ -9,6 +9,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,8 @@ interface Review {
   catalog: Insumo[];
   endereco: string | null;
 }
+
+const REALTIME_POLL_MS = 5000;
 
 const PENDING_SUPPLIES = [
   { key: "ice", src: "/wick/ice.svg", label: () => t("Ice", "Gelo", "Hielo") },
@@ -117,7 +120,9 @@ export function NovaReposicaoForm({
   onBack,
   onCreate,
 }: NewRequestProps) {
+  const queryClient = useQueryClient();
   const supplies = useInsumos();
+  const { refetch: refetchSupplies } = supplies;
   const create = useCriarReposicao();
   const [rows, setRows] = useState<LineItem[]>(() =>
     initialSupplyId
@@ -152,6 +157,36 @@ export function NovaReposicaoForm({
       context.current = null;
     };
   }, [local, solicitante, endereco]);
+
+  // Tracking em tempo real do catálogo de insumos (polling quando visível + foco/reconexão)
+  useEffect(() => {
+    let active = true;
+
+    const syncCatalog = () => {
+      if (!active) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void queryClient.invalidateQueries({ queryKey: ["insumos"] });
+      void supplies.refetch();
+    };
+
+    syncCatalog();
+
+    const intervalId = window.setInterval(syncCatalog, REALTIME_POLL_MS);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") syncCatalog();
+    };
+    const onOnline = () => syncCatalog();
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("online", onOnline);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [queryClient, supplies, supplies.refetch]);
 
   function choose(insumoId: string) {
     const row = {
@@ -251,6 +286,13 @@ export function NovaReposicaoForm({
         idempotencyKey: attempt.current.key,
       });
       attempt.current = null;
+
+      // Atualiza imediatamente o tracking de reposições e insumos em tempo real
+      await Promise.allSettled([
+        queryClient.invalidateQueries({ queryKey: ["reposicoes"] }),
+        queryClient.invalidateQueries({ queryKey: ["insumos"] }),
+      ]);
+
       if (!isCurrent(review)) return;
       setReview(null);
       setRows([]);
@@ -304,10 +346,16 @@ export function NovaReposicaoForm({
         />
         <header className="flex min-h-11 items-center justify-between">
           <WickLogo className="w-27.5" />
-          {/* <span className="rounded-full bg-(--tracking-light-green) px-3 py-1.5 text-xs font-bold text-(--tracking-success)">
-            {t("What do you need?", "O que está faltando?", "¿Qué hace falta?")}
-          </span> */}
-        </header>{" "}
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full bg-(--tracking-light-green) px-3 py-1.5 text-xs font-bold text-(--tracking-success)"
+            aria-live="polite"
+          >
+            <span className="size-2 rounded-full bg-current" aria-hidden="true" />
+            {supplies.isFetching
+              ? t("Syncing", "Sincronizando", "Sincronizando")
+              : t("Live", "Ao vivo", "En vivo")}
+          </span>
+        </header>
         <Language />
         <p className="mt-4 mb-7 text-(--request-caption)">
           {adding
