@@ -52,7 +52,7 @@ export function Assignment({ session, screen, change, close, choose, canReturn, 
     />
   );
   const illustration = (
-    <div className="flex h-[185px] items-center justify-center rounded-2xl bg-primary p-2">
+    <div className="flex h-46.25 items-center justify-center rounded-2xl bg-primary p-2">
       <img src="/wick/cart.svg" className="h-full max-w-full" alt="" />
     </div>
   );
@@ -80,7 +80,7 @@ export function Assignment({ session, screen, change, close, choose, canReturn, 
     }
   }
   return (
-    <main className="entry-shell mx-auto flex max-w-[490px] flex-col gap-7 px-5 py-5">
+    <main className="entry-shell mx-auto flex max-w-122.5 flex-col gap-7 px-5 py-5">
       <BackBar title={title} back={back} />
       <fieldset disabled={busy} className="flex min-w-0 grow flex-col gap-6">
         {logout ? (
@@ -181,7 +181,7 @@ export function Assignment({ session, screen, change, close, choose, canReturn, 
               </>
             ) : (
               location && (
-                <section className="rounded-[20px] border bg-white p-2.5 pb-5">
+                <section className="rounded-4xl border bg-white p-2.5 pb-5">
                   {illustration}
                   <h2
                     className="mx-2 mt-5 flex items-center justify-between gap-2"

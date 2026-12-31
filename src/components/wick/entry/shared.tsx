@@ -38,7 +38,7 @@ export function Identity({ name, detail }: { name: string; detail: string }) {
     .join("")
     .toUpperCase();
   return (
-    <div className="flex min-h-[84px] items-center gap-3 rounded-[19px] border bg-white px-4 py-3">
+    <div className="flex min-h-21 items-center gap-3 rounded-[19px] border bg-white px-4 py-3">
       <span className="grid size-12 shrink-0 place-items-center rounded-full bg-[#fff0c4] text-lg font-bold text-primary">
         {initials}
       </span>

@@ -95,7 +95,7 @@ export function QuantityControl({
             "Cantidades rápidas del insumo ",
           ) + itemNumber
         }
-        className="mt-2.5 grid grid-cols-3 gap-[11px]"
+        className="mt-2.5 grid grid-cols-3 gap-2.75"
       >
         {[minimum, minimum + 1, minimum + 2]
           .filter((n) => n <= maximum)

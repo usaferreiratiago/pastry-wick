@@ -236,7 +236,7 @@ export function SignIn({ desktop, initial, enter }: Props) {
     : t("Recovery code", "Código de recuperação", "Código de recuperación");
   const showSample = demo && verify && demoOperation.hasSampleCode(email, purpose);
   return (
-    <main className={`entry-shell ${desktop ? "desktop" : "mx-auto max-w-[490px]"}`}>
+    <main className={`entry-shell ${desktop ? "desktop" : "mx-auto max-w-122.5"}`}>
       {(desktop || (login && !failed)) && <Brand desktop={desktop} />}
       <section className="form-area">
         {!desktop && (!login || failed) && (
@@ -309,7 +309,7 @@ export function SignIn({ desktop, initial, enter }: Props) {
           </div>
         )}
         <form onSubmit={submit} className="mt-7">
-          <fieldset disabled={busy} className="grid min-w-0 gap-[22px] text-sm font-bold">
+          <fieldset disabled={busy} className="grid min-w-0 gap-5.5 text-sm font-bold">
             {!reset && (
               <>
                 {!demo && !configured && (
@@ -372,7 +372,7 @@ export function SignIn({ desktop, initial, enter }: Props) {
                       <InputOTPSlot
                         index={i}
                         key={i}
-                        className="h-[58px] w-full rounded-[13px] border bg-white text-2xl font-extrabold shadow-none first:rounded-l-[13px] last:rounded-r-[13px]"
+                        className="h-14.5 w-full rounded-[13px] border bg-white text-2xl font-extrabold shadow-none first:rounded-l-[13px] last:rounded-r-[13px]"
                       />
                     ))}
                   </InputOTPGroup>

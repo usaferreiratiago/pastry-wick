@@ -87,7 +87,7 @@ export function Operator({ session, orderId, select }: Props) {
   ) : null;
   if (draft || orderId)
     return (
-      <main className="mx-auto w-full max-w-[490px] px-5 py-5">
+      <main className="mx-auto w-full max-w-122.5 px-5 py-5">
         {draft ? (
           <NovaReposicaoForm
             local={session.local}
@@ -139,9 +139,9 @@ export function Operator({ session, orderId, select }: Props) {
   );
 
   return (
-    <div className="mx-auto min-h-dvh max-w-[501px] px-5 pt-6 pb-32 wrap-anywhere md:max-w-[950px] md:px-8 md:pt-10 md:pb-16">
+    <div className="mx-auto min-h-dvh max-w-125.25 px-5 pt-6 pb-32 wrap-anywhere md:max-w-237.5 md:px-8 md:pt-10 md:pb-16">
       <header className="mb-8 flex items-center justify-between gap-4 md:mb-12">
-        <WickLogo className="w-[110px]" />
+        <WickLogo className="w-27.5" />
         <nav className="fixed inset-x-0 bottom-0 z-20 flex justify-around border-t bg-white px-1 pt-2 pb-[max(12px,env(safe-area-inset-bottom))] md:static md:gap-2 md:border-0 md:bg-transparent md:p-0">
           {tabs.map(([id, Icon, label]) => (
             <button
@@ -151,7 +151,7 @@ export function Operator({ session, orderId, select }: Props) {
               className={`group flex min-w-[22%] flex-col items-center gap-1 text-[13px] hover:text-primary md:min-w-0 md:flex-row md:rounded-full md:px-3 md:py-2 md:text-sm ${tab === id ? "font-bold text-primary md:bg-orange-100" : "font-medium text-muted-foreground"}`}
             >
               <span
-                className={`flex h-9 w-[54px] items-center justify-center rounded-full md:size-6 ${tab === id ? "bg-[#fce5dc] md:bg-transparent" : ""}`}
+                className={`flex h-9 w-13.5 items-center justify-center rounded-full md:size-6 ${tab === id ? "bg-[#fce5dc] md:bg-transparent" : ""}`}
               >
                 <Icon size={20} strokeWidth={1.8} />
               </span>

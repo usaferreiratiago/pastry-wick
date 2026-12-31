@@ -68,7 +68,7 @@ export function RequestReview({
         disabled={sending}
       />
       <ul
-        className="mt-[34px] space-y-3"
+        className="mt-8.5 space-y-3"
         aria-label={t("Requested supplies", "Insumos do pedido", "Insumos solicitados")}
       >
         {request.itens.map((item) => {
@@ -76,12 +76,12 @@ export function RequestReview({
           return (
             <li
               key={item.insumoId}
-              className="flex items-center gap-4 rounded-[20px] bg-primary p-4 text-white"
+              className="flex items-center gap-4 rounded-4xl bg-primary p-4 text-white"
             >
               <img
                 src={supplyImage(supply?.nome ?? "")}
                 alt=""
-                className="size-[82px] shrink-0 rounded-2xl bg-primary-foreground object-contain"
+                className="size-20.5 shrink-0 rounded-2xl bg-primary-foreground object-contain"
               />
               <div>
                 <h2 className="text-xl leading-tight">
@@ -98,8 +98,8 @@ export function RequestReview({
       <h2 className="mt-9 mb-4 text-[19px]">
         {t("Delivery location", "Destino da entrega", "Destino de entrega")}
       </h2>
-      <div className="flex min-h-[88px] items-center gap-4 rounded-[18px] border border-(--request-line) bg-card p-4">
-        <div className="grid size-[46px] shrink-0 place-items-center rounded-full bg-(--request-yellow)">
+      <div className="flex min-h-22 items-center gap-4 rounded-[18px] border border-(--request-line) bg-card p-4">
+        <div className="grid size-11.5 shrink-0 place-items-center rounded-full bg-(--request-yellow)">
           <MapPin aria-hidden="true" size={20} />
         </div>
         <div>
@@ -108,7 +108,7 @@ export function RequestReview({
         </div>
       </div>
 
-      <dl className="mt-[19px] divide-y divide-(--request-line) rounded-[18px] border border-(--request-line) bg-card px-[17px] py-2 text-[15px] [&_dd]:text-right [&_dd]:text-base [&_dd]:font-bold [&_div]:flex [&_div]:min-h-[54px] [&_div]:items-center [&_div]:justify-between [&_div]:gap-3 [&_dt]:text-(--request-caption)">
+      <dl className="mt-4.75 divide-y divide-(--request-line) rounded-[18px] border border-(--request-line) bg-card px-4.25 py-2 text-[15px] [&_dd]:text-right [&_dd]:text-base [&_dd]:font-bold [&_div]:flex [&_div]:min-h-13.5 [&_div]:items-center [&_div]:justify-between [&_div]:gap-3 [&_dt]:text-(--request-caption)">
         <div>
           <dt>{t("Requested by", "Solicitante", "Solicitante")}</dt>
           <dd>{request.solicitante}</dd>
