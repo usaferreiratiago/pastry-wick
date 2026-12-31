@@ -7,23 +7,36 @@ import { duration, cartName, quantityLabel } from "@/lib/reposicao/presentation"
 
 import { WickLogo } from "../logo";
 import { Language } from "../language";
+import { RequestHeader } from "../request-review";
 
 type ReceiptProps = {
   order: Reposicao;
   onBack: () => void;
+  onCloseCheck?: (() => void) | undefined;
+  pending?: boolean | undefined;
   children: ReactNode;
 };
 
-export function Receipt({ order, onBack, children }: ReceiptProps) {
+export function Receipt({ order, onBack, onCloseCheck, pending = false, children }: ReceiptProps) {
   const title = useRef<HTMLHeadingElement>(null);
+
   useEffect(() => {
     title.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }, []);
+
   const received = order.historico.find((event) => event.status === "recebida");
   const at = received?.em ?? order.atualizadaEm;
+  const handleBack = onCloseCheck ?? onBack;
+
   return (
     <section className="wick-tracking">
+      <RequestHeader
+        key="check"
+        title={t("Receipt", "Comprovante", "Comprobante")}
+        onBack={handleBack}
+        disabled={pending}
+      />
       <header className="flex min-h-11 items-center justify-between">
         <WickLogo className="w-27.5" />
         <span className="rounded-full bg-(--tracking-light-green) px-3 py-1.5 text-xs font-bold text-(--tracking-success)">
