@@ -7,10 +7,12 @@ import {
   MapPin,
   MapPinned,
   Pencil,
+  Search,
   ShieldCheck,
   Smartphone,
   Store,
   UserPlus,
+  X,
 } from "lucide-react";
 import type { Cart, RecordInput } from "@/hooks/use-setup";
 import type { Reposicao } from "@/lib/api";
@@ -353,8 +355,17 @@ function Latest({
   );
 }
 
+function normalizeSearch(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim();
+}
+
 export function Carts({ data, session, orders, page, go, api, openOrder }: Controls) {
   const { carts, members } = data;
+  const [query, setQuery] = useState("");
   const cart = carts.find((c) => c.id === page.id) ?? carts[0];
   function belongsTo(r: Reposicao, c: Cart) {
     return r.locationId ? r.locationId === c.id : shortName(r.local) === cartTitle(c);
@@ -486,6 +497,20 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
         </aside>
       </div>
     );
+
+  const normalizedQuery = normalizeSearch(query);
+  const filteredCarts = normalizedQuery
+    ? carts.filter((c) => {
+        const haystacks = [c.name, cartTitle(c), c.code].filter(Boolean);
+        return haystacks.some((value) => normalizeSearch(value).includes(normalizedQuery));
+      })
+    : carts;
+  const previewCart = filteredCarts.find((c) => c.id === cart?.id) ?? filteredCarts[0];
+  const previewOrder = previewCart && latest(previewCart);
+  const previewOperators = previewCart
+    ? members.filter((m) => m.locationIds.includes(previewCart.id) && m.status !== "SUSPENDED")
+    : [];
+
   return (
     <>
       <Banner
@@ -509,14 +534,43 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
               {session.rede}
             </>
           }
-          empty={!cart}
+          empty={!filteredCarts.length}
         >
-          {carts.map((c) => {
+          <div className="mb-4 flex items-center gap-2.5 rounded-xl border bg-background px-3.5 py-2.5">
+            <Search size={17} className="shrink-0 text-muted-foreground" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.currentTarget.value)}
+              placeholder={t(
+                "Search cart by name...",
+                "Buscar carrinho pelo nome...",
+                "Buscar carrito por nombre...",
+              )}
+              aria-label={t(
+                "Search cart by name",
+                "Buscar carrinho pelo nome",
+                "Buscar carrito por nombre",
+              )}
+              className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label={t("Clear search", "Limpar busca", "Limpiar búsqueda")}
+                className="text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <X size={16} />
+              </button>
+            )}
+          </div>
+          {filteredCarts.map((c) => {
             const last = latest(c);
             return (
               <LedgerRow
                 key={c.id}
-                selected={c.id === cart?.id}
+                selected={c.id === previewCart?.id}
                 visual={
                   <span className="cw-circle">
                     <Store size={19} />
@@ -542,17 +596,17 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
             );
           })}
         </Ledger>
-        {cart && (
+        {previewCart && (
           <aside className="cw-card ws-panel ws-preview">
             <div className="ws-person">
               <span className="cw-circle ws-gold">
                 <Store size={22} />
               </span>
               <div>
-                <h2>{cartTitle(cart)}</h2>
+                <h2>{cartTitle(previewCart)}</h2>
                 <small>{session.rede}</small>
               </div>
-              <Active cart={cart} />
+              <Active cart={previewCart} />
             </div>
             <hr />
             <Row
@@ -561,15 +615,43 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
                   <MapPin size={19} />
                 </span>
               }
-              title={streetAddress(cart)}
-              copy={districtAddress(cart)}
+              title={streetAddress(previewCart)}
+              copy={districtAddress(previewCart)}
             />
-            {operatorList}
+            {previewOperators.map((member) => (
+              <Row
+                key={member.id}
+                visual={<span className="cw-circle ws-gold">{initials(member.fullName)}</span>}
+                title={member.fullName}
+                copy={t("Cart operator", "Operador do carrinho", "Operador del carrito")}
+                onClick={() => go({ section: "team", view: "detail", id: member.id })}
+              />
+            ))}
+            {!previewOperators.length && previewCart.active && (
+              <Row
+                visual={
+                  <span className="cw-circle cw-yellow">
+                    <UserPlus size={18} />
+                  </span>
+                }
+                title={t("Assign an operator", "Vincular operador", "Asignar operador")}
+                onClick={() => go({ section: "team", view: "new", cartId: previewCart.id })}
+              />
+            )}
+            {!previewOperators.length && !previewCart.active && (
+              <small>
+                {t(
+                  "Activate this cart to assign an operator.",
+                  "Ative o carrinho para vincular um operador.",
+                  "Activa el carrito para asignar un operador.",
+                )}
+              </small>
+            )}
             <hr />
-            <Latest order={order} openOrder={openOrder} />
+            <Latest order={previewOrder} openOrder={openOrder} />
             <button
               className="cw-button cw-primary ws-bottom"
-              onClick={() => go({ section: "carts", view: "detail", id: cart.id })}
+              onClick={() => go({ section: "carts", view: "detail", id: previewCart.id })}
             >
               <Store size={20} />
               {t("View cart", "Ver carrinho", "Ver carrito")}
