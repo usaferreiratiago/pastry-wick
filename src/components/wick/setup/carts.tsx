@@ -243,7 +243,7 @@ function GoogleMapPreview({
     <div className="overflow-hidden rounded-2xl border bg-muted/30">
       <div className="relative aspect-video w-full bg-muted">
         <iframe
-          title={`${t("Map of", "Mapa de", "Mapa de")} ${cartTitle(cart) || address}`}
+          title={`${t("Satellite map of", "Mapa de satélite de", "Mapa satelital de")} ${cartTitle(cart) || address}`}
           src={embedUrl}
           className="h-full w-full border-0"
           loading="lazy"
@@ -596,6 +596,7 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
   const { carts, members } = data;
   const [search, setSearch] = useState("");
   const [selectedState, setSelectedState] = useState<string>("ALL");
+  const [selectedCartId, setSelectedCartId] = useState<string | undefined>(undefined);
 
   function belongsTo(r: Reposicao, c: Cart) {
     return r.locationId ? r.locationId === c.id : shortName(r.local) === cartTitle(c);
@@ -655,7 +656,10 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
     });
   }, [filteredCarts]);
 
-  const listCart = filteredCarts.find((c) => c.id === page.id) ?? filteredCarts[0];
+  const listCart =
+    filteredCarts.find((c) => c.id === selectedCartId) ??
+    filteredCarts.find((c) => c.id === page.id) ??
+    filteredCarts[0];
   const cart = carts.find((c) => c.id === page.id) ?? listCart;
 
   function latest(c: Cart) {
@@ -858,6 +862,13 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
           })}
         </div>
       </div>
+      <style>{`
+        .cart-row-no-chevron .cw-chevron,
+        .cart-row-no-chevron [data-chevron],
+        .cart-row-no-chevron svg.lucide-chevron-right:first-of-type {
+          display: none;
+        }
+      `}</style>
       <div className="ws-columns">
         <Ledger
           title={
@@ -898,36 +909,63 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
                 </div>
                 {groupCarts.map((c) => {
                   const last = latest(c);
+                  const isSelected = c.id === listCart?.id;
                   return (
-                    <LedgerRow
-                      key={c.id}
-                      selected={c.id === listCart?.id}
-                      visual={
-                        <span className="cw-circle">
-                          <Store size={19} />
-                        </span>
-                      }
-                      title={cartTitle(c)}
-                      copy={streetAddress(c)}
-                      secondary={
-                        last ? (
-                          <>
-                            <strong>{orderNumber(last)}</strong>
-                            <small>{dateTime(last.criadaEm)}</small>
-                          </>
-                        ) : (
-                          "—"
-                        )
-                      }
-                      status={
-                        !c.active || !last ? (
-                          <Active cart={c} />
-                        ) : (
-                          <StatusBadge status={last.status} />
-                        )
-                      }
-                      select={() => go({ section: "carts", id: c.id, view: "detail" })}
-                    />
+                    <div key={c.id} className="flex items-center gap-1">
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setSelectedCartId(c.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedCartId(c.id);
+                          }
+                        }}
+                        className="cart-row-no-chevron min-w-0 flex-1 cursor-pointer"
+                      >
+                        <LedgerRow
+                          selected={isSelected}
+                          select={() => setSelectedCartId(c.id)}
+                          visual={
+                            <span className="cw-circle">
+                              <Store size={19} />
+                            </span>
+                          }
+                          title={cartTitle(c)}
+                          copy={streetAddress(c)}
+                          secondary={
+                            last ? (
+                              <>
+                                <strong>{orderNumber(last)}</strong>
+                                <small>{dateTime(last.criadaEm)}</small>
+                              </>
+                            ) : (
+                              "—"
+                            )
+                          }
+                          status={
+                            !c.active || !last ? (
+                              <Active cart={c} />
+                            ) : (
+                              <StatusBadge status={last.status} />
+                            )
+                          }
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => go({ section: "carts", id: c.id, view: "detail" })}
+                        aria-label={t(
+                          `Open ${cartTitle(c)}`,
+                          `Abrir ${cartTitle(c)}`,
+                          `Abrir ${cartTitle(c)}`,
+                        )}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted/70 hover:text-foreground"
+                      >
+                        <ChevronRight size={18} />
+                      </button>
+                    </div>
                   );
                 })}
               </div>

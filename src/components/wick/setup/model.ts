@@ -89,7 +89,7 @@ export function googleMapsUrl(cart: Pick<Cart, "street" | "number" | "district" 
 export function googleMapsEmbedUrl(cart: Pick<Cart, "street" | "number" | "district" | "city">) {
   const query = fullAddress(cart);
   if (!query) return null;
-  return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&t=&z=16&ie=UTF8&iwloc=&output=embed`;
+  return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&t=k&z=17&ie=UTF8&iwloc=&output=embed`;
 }
 
 export const packageUnit = (s: Pick<Supply, "packaging" | "content">) =>
