@@ -1,33 +1,114 @@
 import type { ItemReposicao } from "@/lib/api";
 import { getLocale, t } from "@/lib/i18n";
 
-const supplies = [
-  { icon: "ice", labels: ["Ice", "Gelo", "Hielo"] },
-  { icon: "dough", labels: ["Pastry dough", "Massa de pastel", "Masa para empanadas"] },
-  { icon: "sugarcane", labels: ["Sugarcane", "Cana", "Caña de azúcar"] },
-  { icon: "oil", labels: ["Oil", "Óleo", "Aceite"] },
-] as const;
+type SupplyLocale = 0 | 1 | 2;
+
+interface SupplyEntry {
+  readonly icon: string;
+  readonly labels: readonly [string, string, string];
+  readonly aliases?: readonly RegExp[];
+}
+
+const supplies: readonly SupplyEntry[] = [
+  {
+    icon: "ice",
+    labels: ["Ice", "Gelo", "Hielo"],
+    aliases: [/^gelos?$/i, /^ice$/i, /^hielos?$/i],
+  },
+  {
+    icon: "dough",
+    labels: ["Pastry dough", "Massa de pastel", "Masa para empanadas"],
+    aliases: [
+      /^massa(s)?(\s+de\s+pastel)?$/i,
+      /^(pastry\s+)?dough$/i,
+      /^masa(\s+para\s+empanadas)?$/i,
+    ],
+  },
+  {
+    icon: "sugarcane",
+    labels: ["Sugarcane", "Cana", "Caña de azúcar"],
+    aliases: [/^cana(\s+de\s+acucar)?$/i, /^sugarcane$/i, /^cana(\s+de\s+azucar)?$/i],
+  },
+  {
+    icon: "oil",
+    labels: ["Oil", "Óleo", "Aceite"],
+    aliases: [/^oleos?$/i, /^oils?$/i, /^aceites?$/i],
+  },
+  {
+    icon: "coconut",
+    labels: ["Coconut water", "Água de coco", "Agua de coco"],
+    aliases: [/^agua\s+de\s+coco$/i, /^coconut\s+water$/i],
+  },
+  {
+    icon: "coconut",
+    labels: ["Coconut", "Coco", "Coco"],
+    aliases: [/^cocos?$/i, /^coconuts?$/i],
+  },
+];
 
 function key(name: string) {
   return name
     .trim()
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ");
+}
+
+function findSupply(name: string, matchPrefix = false): SupplyEntry | undefined {
+  const normalized = key(name);
+  if (!normalized) return undefined;
+
+  const exactLabel = supplies.find(({ labels }) =>
+    labels.some((label) => key(label) === normalized),
+  );
+  if (exactLabel) return exactLabel;
+
+  const exactAlias = supplies.find(({ aliases }) =>
+    aliases?.some((pattern) => pattern.test(normalized)),
+  );
+  if (exactAlias) return exactAlias;
+
+  if (!matchPrefix) return undefined;
+
+  const prefixLabel = supplies.find(({ labels }) =>
+    labels.some((label) => {
+      const k = key(label);
+      return normalized === k || normalized.startsWith(k + " ");
+    }),
+  );
+  if (prefixLabel) return prefixLabel;
+
+  return supplies.find(({ aliases }) =>
+    aliases?.some((pattern) => {
+      const source = pattern.source.replace(/^\^|\$$/g, "");
+      return new RegExp(`^(?:${source})(?:\\s|$)`, "i").test(normalized);
+    }),
+  );
+}
+
+function localeIndex(): SupplyLocale {
+  const locale = getLocale().toLowerCase();
+  if (locale.startsWith("pt")) return 1;
+  if (locale.startsWith("es")) return 2;
+  return 0;
 }
 
 // Only translate known labels. Do not replace custom names entered by a business.
 export function supplyName(name: string) {
-  const supply = supplies.find(({ labels }) => labels.some((label) => key(label) === key(name)));
-  return supply ? t(supply.labels[0], supply.labels[1], supply.labels[2]) : name;
+  const supply = findSupply(name, false);
+  if (!supply) return name;
+  return t(supply.labels[0], supply.labels[1], supply.labels[2]);
 }
 
 export function supplyImage(name: string) {
-  const value = key(name);
-  const supply = supplies.find(({ labels }) =>
-    labels.some((label) => value === key(label) || value.startsWith(key(label) + " ")),
-  );
+  const supply = findSupply(name, true);
   return "/wick/" + (supply?.icon ?? "box") + ".svg";
+}
+
+export function supplyLabelByLocale(name: string, locale: SupplyLocale = localeIndex()) {
+  const supply = findSupply(name, false);
+  return supply ? supply.labels[locale] : name;
 }
 
 const packages = [

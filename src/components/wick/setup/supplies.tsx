@@ -19,6 +19,10 @@ import {
 import { packageUnit, type Controls } from "./model";
 
 type SupplyWithIcon = Supply & { icon?: string | undefined };
+type SupplyDraftInput = Omit<Supply, "id"> & {
+  id?: string | undefined;
+  icon?: string | undefined;
+};
 
 const PACKAGE_OPTIONS = [
   { key: "bag", label: () => packaging("bag") },
@@ -33,7 +37,6 @@ const PACKAGE_OPTIONS = [
 ] as const;
 
 const SUPPLY_ICON_OPTIONS = [
-  { value: "", src: "", label: () => t("Auto", "Automático", "Automático") },
   { value: "/wick/dough.svg", src: "/wick/dough.svg", label: () => t("Dough", "Massa", "Masa") },
   { value: "/wick/oil.svg", src: "/wick/oil.svg", label: () => t("Oil", "Óleo", "Aceite") },
   { value: "/wick/ice.svg", src: "/wick/ice.svg", label: () => t("Ice", "Gelo", "Hielo") },
@@ -51,21 +54,48 @@ const SUPPLY_ICON_OPTIONS = [
   { value: "/wick/cart.svg", src: "/wick/cart.svg", label: () => t("Cart", "Carrinho", "Carrito") },
 ] as const;
 
+const SUPPLY_NAME_ALIASES: Array<[RegExp, () => string]> = [
+  [/^coco$/i, () => t("Coconut", "Coco", "Coco")],
+  [/^coconut$/i, () => t("Coconut", "Coco", "Coco")],
+  [/^(agua de coco|coconut water)$/i, () => t("Coconut water", "Água de coco", "Agua de coco")],
+];
+
 const packageLabel = () => t("Packaging", "Embalagem", "Envase");
 const availableLabel = () => t("Available", "Disponível", "Disponible");
 const perOrder = () => t("Per order", "Por pedido", "Por pedido");
 const backLabel = () => t("Back to catalog", "Voltar ao catálogo", "Volver al catálogo");
 const catalog = () => t("Replenishment catalog", "Catálogo de reposição", "Catálogo de reposición");
 
-function resolveIcon(name: string, icon?: string | undefined) {
-  return icon && icon.trim() ? icon.trim() : supplyImage(name);
-}
-
-function normalizeSearch(value: string) {
+function stripAccentsLower(value: string) {
   return value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
+    .toLowerCase();
+}
+
+function resolveSupplyName(name: string) {
+  const trimmed = name.trim();
+  if (!trimmed) return "";
+  const normalized = stripAccentsLower(trimmed);
+
+  for (const [pattern, label] of SUPPLY_NAME_ALIASES) {
+    if (pattern.test(normalized)) return label();
+  }
+
+  return supplyName(trimmed);
+}
+
+function resolveIcon(name: string, icon?: string | undefined) {
+  if (icon && icon.trim()) return icon.trim();
+  const normalized = stripAccentsLower(name.trim());
+  if (normalized === "coco" || normalized === "coconut" || normalized.includes("coco")) {
+    return "/wick/coconut.svg";
+  }
+  return supplyImage(name);
+}
+
+function normalizeSearch(value: string) {
+  return stripAccentsLower(value)
     .replace(/[^a-z0-9]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -79,7 +109,7 @@ function matchesSupply(supply: Supply, query: string) {
   const haystack = normalizeSearch(
     [
       supply.name,
-      supplyName(supply.name),
+      resolveSupplyName(supply.name),
       supply.packaging,
       packaging(supply.packaging),
       packaging(packageUnit(supply)),
@@ -132,15 +162,18 @@ function SupplyEditor({
   api,
   go,
 }: { item: SupplyWithIcon | undefined } & Pick<Controls, "api" | "go">) {
-  const [draft, setDraft] = useState(() => ({
-    name: item?.name ?? "",
-    packaging: item ? packaging(item.packaging) : "",
-    content: item?.content ?? "",
-    min: String(item?.minQuantity ?? 1),
-    max: String(item?.maxQuantity ?? 3),
-    active: item?.active ?? true,
-    icon: item?.icon ?? "",
-  }));
+  const [draft, setDraft] = useState(() => {
+    const initialIcon = item?.icon?.trim() || resolveIcon(item?.name ?? "", "");
+    return {
+      name: item?.name ?? "",
+      packaging: item ? packaging(item.packaging) : "",
+      content: item?.content ?? "",
+      min: String(item?.minQuantity ?? 1),
+      max: String(item?.maxQuantity ?? 3),
+      active: item?.active ?? true,
+      icon: initialIcon,
+    };
+  });
 
   function bind(key: Exclude<keyof typeof draft, "active">) {
     return {
@@ -171,8 +204,10 @@ function SupplyEditor({
     maxQuantity >= minQuantity &&
     maxQuantity <= 999;
 
-  const value = {
-    id: item?.id,
+  const activeIcon = draft.icon.trim() || resolveIcon(draft.name, "");
+
+  const value: SupplyDraftInput = {
+    ...(item?.id !== undefined ? { id: item.id } : {}),
     name: draft.name.trim(),
     packaging:
       item && draft.packaging === packaging(item.packaging)
@@ -182,13 +217,13 @@ function SupplyEditor({
     minQuantity,
     maxQuantity,
     active: draft.active,
-    ...(draft.icon ? { icon: draft.icon } : {}),
+    icon: activeIcon,
   };
 
-  const unit = packageUnit(value);
+  const unit = packageUnit(value as Supply);
   const previewCount = Math.min(Math.max(2, minQuantity), maxQuantity);
   const quantity = quantityLabel({
-    nome: value.name,
+    nome: resolveSupplyName(value.name) || value.name,
     quantidade: previewCount,
     unidadeMedida: unit,
   });
@@ -240,7 +275,7 @@ function SupplyEditor({
             {t("Supply icon (SVG)", "Ícone do insumo (SVG)", "Ícono del insumo (SVG)")}
           </label>
           <div
-            className="grid grid-cols-4 gap-2 sm:grid-cols-8"
+            className="grid grid-cols-4 gap-2 sm:grid-cols-7"
             role="radiogroup"
             aria-label={t(
               "Choose supply icon",
@@ -249,11 +284,10 @@ function SupplyEditor({
             )}
           >
             {SUPPLY_ICON_OPTIONS.map((option) => {
-              const selected = draft.icon === option.value;
-              const previewSrc = option.src || supplyImage(draft.name);
+              const selected = activeIcon === option.value;
               return (
                 <button
-                  key={option.value || "auto"}
+                  key={option.value}
                   type="button"
                   role="radio"
                   aria-checked={selected}
@@ -265,7 +299,7 @@ function SupplyEditor({
                   }`}
                 >
                   <img
-                    src={previewSrc}
+                    src={option.src}
                     alt=""
                     className="h-9 w-9 object-contain"
                     onError={(e) => {
@@ -350,9 +384,9 @@ function SupplyEditor({
             "Así aparece al hacer un pedido",
           )}
         />
-        <Illustration name={draft.name} icon={draft.icon} large />
+        <Illustration name={draft.name} icon={activeIcon} large />
         <div className="cw-between mt-7">
-          <h2>{supplyName(value.name) || t("Supply", "Insumo", "Insumo")}</h2>
+          <h2>{resolveSupplyName(value.name) || t("Supply", "Insumo", "Insumo")}</h2>
           <Availability active={draft.active} />
         </div>
         <small>{value.packaging && packaging(unit)}</small>
@@ -410,7 +444,7 @@ function SupplySaved({
           <div className="ws-person mb-5">
             <Illustration name={item.name} icon={item.icon} />
             <div>
-              <h2>{supplyName(item.name)}</h2>
+              <h2>{resolveSupplyName(item.name)}</h2>
               <small>{packaging(packageUnit(item))}</small>
             </div>
             <Availability active={item.active} />
@@ -449,7 +483,7 @@ function SupplySaved({
           {available.map((s) => (
             <Row
               key={s.id}
-              title={supplyName(s.name)}
+              title={resolveSupplyName(s.name)}
               copy={packaging(packageUnit(s))}
               visual={<Illustration name={s.name} icon={s.icon} />}
               onClick={() => go({ section: "supplies", view: "edit", id: s.id })}
@@ -560,7 +594,7 @@ export function Supplies({ page, api, session, data, go }: Controls) {
           {filteredSupplies.map((s) => (
             <LedgerRow
               key={s.id}
-              title={supplyName(s.name)}
+              title={resolveSupplyName(s.name)}
               visual={<Illustration name={s.name} icon={s.icon} />}
               secondary={packaging(packageUnit(s))}
               status={<Availability active={s.active} />}
@@ -576,7 +610,7 @@ export function Supplies({ page, api, session, data, go }: Controls) {
             </h3>
             <Illustration name={listItem.name} icon={listItem.icon} large />
             <div className="cw-between my-6">
-              <h2>{supplyName(listItem.name)}</h2>
+              <h2>{resolveSupplyName(listItem.name)}</h2>
               <Availability active={listItem.active} />
             </div>
             <Info name={packageLabel()}>{packaging(packageUnit(listItem))}</Info>
