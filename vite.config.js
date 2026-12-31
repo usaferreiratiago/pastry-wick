@@ -9,6 +9,7 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import { nitro } from "nitro/vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
@@ -24,13 +25,12 @@ export default defineConfig({
 
   plugins: [
     tailwindcss(),
-
+    nitro(),
     tanstackStart({
       server: {
         entry: "server",
       },
     }),
-
     viteReact(),
   ],
 });
