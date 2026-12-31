@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-labelledby="title desc" stroke-linecap="round" stroke-linejoin="round">
+<title>Brazilian Pastel</title><desc>A golden, half-moon Brazilian fried pastry with a crimped edge.</desc>
+<ellipse cx="60" cy="109" rx="38" ry="4.5" fill="#E5D7C8" stroke="none"/>
+
+<path d="M15 72Q18 54 42 39Q70 21 96 35Q105 40 108 49Q112 60 101 75Q84 96 55 99Q31 101 18 86Q12 80 15 72Z" fill="#EBA74D" stroke="#3A201C" stroke-width="2.8"/>
+<path d="M14 69Q34 55 57 36Q78 20 96 32Q105 38 108 49Q83 50 64 68Q42 87 19 88Q12 81 14 69Z" fill="#FFD16A" stroke="#3A201C" stroke-width="2.8"/>
+<path d="M17 70Q38 59 61 40Q82 25 96 36Q101 40 103 46Q81 48 61 65Q39 83 20 84Z" fill="#FFE39A" stroke="none"/>
+<path d="M18 70Q24 72 25 80M27 63Q33 66 33 74M37 55Q43 59 43 67M48 47Q54 51 54 59M59 40Q65 44 65 52M70 35Q76 39 76 47M82 33Q88 37 87 44" fill="none" stroke="#B86B2E" stroke-width="2"/>
+<path d="M22 68Q46 51 65 37Q81 27 94 35" fill="none" stroke="#FFF0C4" stroke-width="3"/>
+<path d="M77 58Q86 52 98 53Q91 68 79 76Q69 81 57 85" fill="none" stroke="#C97B35" stroke-width="2"/>
+<path d="M82 61Q89 57 95 58M76 68Q84 63 90 64M68 75Q76 70 82 71" fill="none" stroke="#8B4B26" stroke-width="1.8"/>
+<path d="M25 25L28 17L31 25L38 28L31 31L28 39L25 31L18 28Z" fill="#FFC13D" stroke="#3A201C" stroke-width="1.5"/><path d="M94 18L96 13L98 18L103 20L98 22L96 27L94 22L89 20Z" fill="#F28C45" stroke="#3A201C" stroke-width="1.2"/>
+
+</svg>

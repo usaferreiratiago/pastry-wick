@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-labelledby="title desc" stroke-linecap="round" stroke-linejoin="round">
+<title>Soda Bottle</title><desc>A classic brown fizzy soda bottle with a red label.</desc>
+<ellipse cx="60" cy="109" rx="38" ry="4.5" fill="#E5D7C8" stroke="none"/>
+
+<path d="M49 18V12Q49 9 53 9H67Q71 9 71 12V18L76 26Q80 31 80 40V91Q80 100 71 102H49Q40 100 40 91V40Q40 31 44 26Z" fill="#7A3825" stroke="#3A201C" stroke-width="2.8"/>
+<path d="M47 28Q60 32 73 28L77 38Q60 42 43 38Z" fill="#F3C18B" stroke="#3A201C" stroke-width="1.6"/>
+<path d="M42 51Q60 55 78 51V78Q60 82 42 78Z" fill="#E94335" stroke="#3A201C" stroke-width="2"/>
+<path d="M45 57Q60 61 75 57" fill="none" stroke="#FF9A80" stroke-width="2"/><path d="M48 19H72L75 27H45Z" fill="#F6D2A5" stroke="#3A201C" stroke-width="1.5"/>
+<rect x="49" y="5" width="22" height="14" rx="3" fill="#D9342E" stroke="#3A201C" stroke-width="2.5"/><path d="M53 8V15M58 8V15M64 8V15M68 8V15" stroke="#FF8C75" stroke-width="1.3"/>
+<path d="M49 34Q44 41 46 50M49 83V93" fill="none" stroke="#F7C49D" stroke-width="3.5"/><path d="M68 34Q74 40 73 48" fill="none" stroke="#B96B4A" stroke-width="2"/>
+<path d="M22 31L25 24L28 31L35 34L28 37L25 44L22 37L15 34Z" fill="#FFC13D" stroke="#3A201C" stroke-width="1.5"/><path d="M93 61L95 56L97 61L102 63L97 65L95 70L93 65L88 63Z" fill="#F28C45" stroke="#3A201C" stroke-width="1.2"/>
+
+</svg>

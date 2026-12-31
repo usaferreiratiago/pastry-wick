@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-labelledby="title desc" stroke-linecap="round" stroke-linejoin="round">
+<title>Orange Juice</title><desc>A glass of orange juice with a straw and orange slice.</desc>
+<ellipse cx="60" cy="109" rx="38" ry="4.5" fill="#E5D7C8" stroke="none"/>
+
+<path d="M39 37H81L76 98Q75 103 69 103H51Q45 103 44 98Z" fill="#FFF4D8" stroke="#3A201C" stroke-width="2.8"/>
+<path d="M42 51H78L74 94Q73 98 68 98H52Q48 98 47 94Z" fill="#F6A51F" stroke="#3A201C" stroke-width="1.8"/>
+<path d="M42 51Q59 56 78 51" fill="none" stroke="#D97819" stroke-width="2"/><path d="M51 59Q49 77 54 92" fill="none" stroke="#FFE18A" stroke-width="4"/>
+<path d="M62 43L72 12L78 14L68 45" fill="#FFD16A" stroke="#3A201C" stroke-width="2.5"/><path d="M73 14L79 16" stroke="#FFF1C5" stroke-width="2"/>
+<circle cx="31" cy="43" r="17" fill="#FFB52E" stroke="#3A201C" stroke-width="2.5"/><circle cx="31" cy="43" r="12" fill="#FFD76A" stroke="#F28C27" stroke-width="1.5"/><path d="M31 31V55M19 43H43M22 34L40 52M40 34L22 52" stroke="#F28C27" stroke-width="1.5"/>
+<path d="M50 24Q58 19 65 24" fill="none" stroke="#FFF" stroke-width="3"/><path d="M20 18L23 11L26 18L33 21L26 24L23 31L20 24L13 21Z" fill="#FFC13D" stroke="#3A201C" stroke-width="1.5"/><path d="M91 57L93 52L95 57L100 59L95 61L93 66L91 61L86 59Z" fill="#F28C45" stroke="#3A201C" stroke-width="1.2"/>
+
+</svg>

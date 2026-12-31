@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-labelledby="title desc" stroke-linecap="round" stroke-linejoin="round">
+<title>Beer Mug</title><desc>A golden beer mug with creamy white foam and a handle.</desc>
+<ellipse cx="60" cy="109" rx="38" ry="4.5" fill="#E5D7C8" stroke="none"/>
+
+<path d="M78 43H87Q101 43 101 58V77Q101 91 87 91H77" fill="#F7D58D" stroke="#3A201C" stroke-width="2.8"/>
+<path d="M82 51H87Q94 51 94 59V76Q94 83 87 83H81" fill="none" stroke="#C17B39" stroke-width="3"/>
+<path d="M28 35H82L77 98Q76 103 70 103H40Q34 103 33 98Z" fill="#F6B52D" stroke="#3A201C" stroke-width="2.8"/>
+<path d="M34 51H79L75 94Q74 98 69 98H42Q38 98 37 94Z" fill="#E98B17" stroke="none"/>
+<path d="M28 38Q25 29 34 25Q35 14 47 17Q54 8 63 17Q75 12 80 24Q89 29 82 40Q78 49 66 45Q56 51 48 44Q37 50 28 38Z" fill="#FFF0CE" stroke="#3A201C" stroke-width="2.8"/>
+<path d="M43 57V89M48 54V65" stroke="#FFE7A0" stroke-width="4"/><circle cx="63" cy="73" r="2.5" fill="#FFD86A"/><circle cx="55" cy="84" r="2" fill="#FFD86A"/><circle cx="70" cy="88" r="2" fill="#FFD86A"/>
+<path d="M19 60L22 53L25 60L32 63L25 66L22 73L19 66L12 63Z" fill="#FFC13D" stroke="#3A201C" stroke-width="1.5"/><path d="M94 21L96 16L98 21L103 23L98 25L96 30L94 25L89 23Z" fill="#F28C45" stroke="#3A201C" stroke-width="1.2"/>
+
+</svg>
