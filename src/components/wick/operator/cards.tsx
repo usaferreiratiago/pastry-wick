@@ -21,7 +21,7 @@ export function CartCard({
   select: (id: string) => void;
 }) {
   return (
-    <div className="relative flex min-h-[230px] flex-col items-start justify-between gap-6 overflow-hidden rounded-[22px] bg-primary px-[18px] py-[22px] text-white sm:min-h-64 sm:p-6">
+    <div className="relative flex min-h-57.5 flex-col items-start justify-between gap-6 overflow-hidden rounded-[22px] bg-primary px-4.5 py-5.5xt-white sm:min-h-64 sm:p-6">
       <div className="relative z-10 w-[60%]">
         <p className="text-xs font-extrabold tracking-[.12em] text-secondary uppercase">
           {session.rede}
@@ -31,11 +31,7 @@ export function CartCard({
         </h1>
         {session.endereco && <p className="mt-2 text-sm">{session.endereco}</p>}
       </div>
-      <img
-        className="absolute right-2 bottom-5 w-[44%] max-w-[210px]"
-        src="/wick/cart.svg"
-        alt=""
-      />
+      <img className="absolute right-2 bottom-5 w-[44%] max-w-52.5" src="/wick/cart.svg" alt="" />
       <button
         onClick={() => (active ? select(active.id) : start())}
         className="relative z-10 flex min-h-14 max-w-[55%] items-center justify-center gap-2 rounded-2xl bg-secondary px-3 py-2 text-[15px] leading-tight font-extrabold text-foreground hover:brightness-105 sm:px-5 sm:text-base"
@@ -83,7 +79,7 @@ export function QuickOrder({ start }: { start: Start }) {
               onClick={() => start(item.id)}
             >
               <img
-                className="mb-1 h-17 w-[55%] max-w-[72px] object-contain"
+                className="mb-1 h-17 w-[55%] max-w-18 object-contain"
                 src={supplyImage(item.nome)}
                 alt=""
               />
@@ -139,7 +135,7 @@ export function OrderCard({
         ) : (
           item && (
             <img
-              className="size-[62px] shrink-0 object-contain"
+              className="size-15.5 shrink-0 object-contain"
               src={supplyImage(item.nome)}
               alt=""
             />

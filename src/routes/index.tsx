@@ -39,7 +39,7 @@ function Home() {
         <WickLogo className="w-32" />
         <Language />
       </header>
-      <section className="relative flex min-h-56 flex-col justify-between overflow-hidden rounded-[26px] bg-primary p-6 text-white md:min-h-[430px] md:p-9">
+      <section className="relative flex min-h-56 flex-col justify-between overflow-hidden rounded-[26px] bg-primary p-6 text-white md:min-h-107.5 md:p-9">
         <div className="relative z-10 w-full">
           <span className="text-xs font-extrabold tracking-widest text-secondary uppercase">
             {t("Demo", "Demonstração", "Demostración")} · Pastel da Vila
@@ -49,7 +49,7 @@ function Home() {
           </h1>
         </div>
         <img
-          className="absolute right-2 bottom-2 w-[46%] max-w-[265px] md:right-7 md:bottom-6 md:w-3/4"
+          className="absolute right-2 bottom-2 w-[46%] max-w-66.25 md:right-7 md:bottom-6 md:w-3/4"
           src="/wick/cart.svg"
           alt=""
         />
