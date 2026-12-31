@@ -63,18 +63,18 @@ const PENDING_SUPPLIES = [
     src: "/wick/dough.svg",
     label: () => t("Pastry dough", "Massa de pastel", "Masa para empanadas"),
   },
+  { key: "pastel", src: "/wick/pastel.svg", label: () => t("Pastel", "Pastel", "Pastel") },
   {
     key: "sugarcane",
     src: "/wick/sugarcane.svg",
     label: () => t("Sugarcane", "Cana", "Caña de azúcar"),
   },
   { key: "oil", src: "/wick/oil.svg", label: () => t("Oil", "Óleo", "Aceite") },
-  {
-    key: "coconut",
-    src: "/wick/coconut.svg",
-    fallbackSrc: "/wick/coconut.svg",
-    label: () => t("Coconut", "Coco", "Coco"),
-  },
+  { key: "coconut", src: "/wick/coconut.svg", label: () => t("Coconut", "Coco", "Coco") },
+  { key: "juice", src: "/wick/juice.svg", label: () => t("Juice", "Suco", "Jugo") },
+  { key: "soda", src: "/wick/soda.svg", label: () => t("Soda", "Refrigerante", "Refresco") },
+  { key: "water", src: "/wick/water.svg", label: () => t("Water", "Água", "Agua") },
+  { key: "beer", src: "/wick/beer.svg", label: () => t("Beer", "Cerveja", "Cerveza") },
 ] as const;
 
 function validateCatalog(review: Review, catalog: Insumo[]): ErrosNovaReposicao | null {
@@ -333,16 +333,9 @@ export function NovaReposicaoForm({
                     className="h-16 w-16 object-contain opacity-60"
                     onError={(e) => {
                       const img = e.currentTarget;
-                      const step = Number(img.dataset["fallbackStep"] ?? "0");
-                      if (step === 0 && "fallbackSrc" in item && item.fallbackSrc) {
-                        img.dataset["fallbackStep"] = "1";
-                        img.src = item.fallbackSrc;
-                        return;
-                      }
-                      if (step < 2) {
-                        img.dataset["fallbackStep"] = "2";
-                        img.src = "/wick/box.svg";
-                      }
+                      if (img.dataset["fallbackApplied"]) return;
+                      img.dataset["fallbackApplied"] = "1";
+                      img.src = "/wick/box.svg";
                     }}
                   />
                   <span className="mx-1 mt-3 text-[17px] leading-tight font-bold">

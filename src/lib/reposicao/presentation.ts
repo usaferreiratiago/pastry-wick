@@ -9,11 +9,33 @@ interface SupplyEntry {
   readonly aliases?: readonly RegExp[];
 }
 
+export const SUPPLY_ICONS = [
+  "ice",
+  "dough",
+  "pastel",
+  "sugarcane",
+  "oil",
+  "coconut",
+  "juice",
+  "soda",
+  "water",
+  "beer",
+  "box",
+  "cart",
+] as const;
+
+export type SupplyIcon = (typeof SUPPLY_ICONS)[number];
+
 const supplies: readonly SupplyEntry[] = [
   {
     icon: "ice",
     labels: ["Ice", "Gelo", "Hielo"],
     aliases: [/^gelos?$/i, /^ice$/i, /^hielos?$/i],
+  },
+  {
+    icon: "pastel",
+    labels: ["Pastel", "Pastel", "Pastel"],
+    aliases: [/^pasteis?$/i, /^pastel(es)?$/i, /^empanada(s)?$/i],
   },
   {
     icon: "dough",
@@ -43,6 +65,26 @@ const supplies: readonly SupplyEntry[] = [
     icon: "coconut",
     labels: ["Coconut", "Coco", "Coco"],
     aliases: [/^cocos?$/i, /^coconuts?$/i],
+  },
+  {
+    icon: "juice",
+    labels: ["Juice", "Suco", "Jugo"],
+    aliases: [/^sucos?$/i, /^juices?$/i, /^jugos?$/i],
+  },
+  {
+    icon: "soda",
+    labels: ["Soda", "Refrigerante", "Refresco"],
+    aliases: [/^refrigerantes?$/i, /^sodas?$/i, /^refrescos?$/i, /^guaranas?$/i],
+  },
+  {
+    icon: "water",
+    labels: ["Water", "Água", "Agua"],
+    aliases: [/^aguas?(\s+minerais?)?$/i, /^waters?$/i, /^agua\s+mineral$/i],
+  },
+  {
+    icon: "beer",
+    labels: ["Beer", "Cerveja", "Cerveza"],
+    aliases: [/^cervejas?$/i, /^beers?$/i, /^cervezas?$/i],
   },
 ];
 
@@ -101,7 +143,12 @@ export function supplyName(name: string) {
   return t(supply.labels[0], supply.labels[1], supply.labels[2]);
 }
 
-export function supplyImage(name: string) {
+export function supplyImage(name: string, icon?: string | undefined) {
+  if (icon && icon.trim()) {
+    const clean = icon.trim();
+    if (clean.startsWith("/wick/") || clean.startsWith("http")) return clean;
+    return "/wick/" + clean.replace(/\.svg$/i, "") + ".svg";
+  }
   const supply = findSupply(name, true);
   return "/wick/" + (supply?.icon ?? "box") + ".svg";
 }

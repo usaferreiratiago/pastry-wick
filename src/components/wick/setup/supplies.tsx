@@ -38,6 +38,11 @@ const PACKAGE_OPTIONS = [
 
 const SUPPLY_ICON_OPTIONS = [
   { value: "/wick/dough.svg", src: "/wick/dough.svg", label: () => t("Dough", "Massa", "Masa") },
+  {
+    value: "/wick/pastel.svg",
+    src: "/wick/pastel.svg",
+    label: () => t("Pastel", "Pastel", "Pastel"),
+  },
   { value: "/wick/oil.svg", src: "/wick/oil.svg", label: () => t("Oil", "Óleo", "Aceite") },
   { value: "/wick/ice.svg", src: "/wick/ice.svg", label: () => t("Ice", "Gelo", "Hielo") },
   {
@@ -50,6 +55,14 @@ const SUPPLY_ICON_OPTIONS = [
     src: "/wick/coconut.svg",
     label: () => t("Coconut", "Coco", "Coco"),
   },
+  { value: "/wick/juice.svg", src: "/wick/juice.svg", label: () => t("Juice", "Suco", "Jugo") },
+  {
+    value: "/wick/soda.svg",
+    src: "/wick/soda.svg",
+    label: () => t("Soda", "Refrigerante", "Refresco"),
+  },
+  { value: "/wick/water.svg", src: "/wick/water.svg", label: () => t("Water", "Água", "Agua") },
+  { value: "/wick/beer.svg", src: "/wick/beer.svg", label: () => t("Beer", "Cerveja", "Cerveza") },
   { value: "/wick/box.svg", src: "/wick/box.svg", label: () => t("Box", "Caixa", "Caja") },
   { value: "/wick/cart.svg", src: "/wick/cart.svg", label: () => t("Cart", "Carrinho", "Carrito") },
 ] as const;
@@ -275,7 +288,7 @@ function SupplyEditor({
             {t("Supply icon (SVG)", "Ícone do insumo (SVG)", "Ícono del insumo (SVG)")}
           </label>
           <div
-            className="grid grid-cols-4 gap-2 sm:grid-cols-7"
+            className="grid grid-cols-4 gap-2 sm:grid-cols-6"
             role="radiogroup"
             aria-label={t(
               "Choose supply icon",
