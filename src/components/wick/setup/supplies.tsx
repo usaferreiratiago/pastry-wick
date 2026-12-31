@@ -20,6 +20,18 @@ import { packageUnit, type Controls } from "./model";
 
 type SupplyWithIcon = Supply & { icon?: string | undefined };
 
+const PACKAGE_OPTIONS = [
+  { key: "bag", label: () => packaging("bag") },
+  { key: "box", label: () => packaging("box") },
+  { key: "bottle", label: () => packaging("bottle") },
+  { key: "bundle", label: () => packaging("bundle") },
+  { key: "roll", label: () => packaging("roll") },
+  { key: "pack", label: () => packaging("pack") },
+  { key: "unit", label: () => packaging("unit") },
+  { key: "jug", label: () => t("Jug", "Galão", "Garrafa") },
+  { key: "bale", label: () => t("Bale", "Fardo", "Paca") },
+] as const;
+
 const SUPPLY_ICON_OPTIONS = [
   { value: "", src: "", label: () => t("Auto", "Automático", "Automático") },
   { value: "/wick/dough.svg", src: "/wick/dough.svg", label: () => t("Dough", "Massa", "Masa") },
@@ -45,7 +57,7 @@ const perOrder = () => t("Per order", "Por pedido", "Por pedido");
 const backLabel = () => t("Back to catalog", "Voltar ao catálogo", "Volver al catálogo");
 const catalog = () => t("Replenishment catalog", "Catálogo de reposição", "Catálogo de reposición");
 
-function resolveIcon(name: string, icon?: string) {
+function resolveIcon(name: string, icon?: string | undefined) {
   return icon && icon.trim() ? icon.trim() : supplyImage(name);
 }
 
@@ -101,7 +113,16 @@ function Illustration({
   const src = resolveIcon(name, icon);
   return (
     <span className={large ? "ws-art ws-art-large" : "ws-art"} data-icon={src}>
-      <img src={src} alt="" />
+      <img
+        src={src}
+        alt=""
+        onError={(e) => {
+          const img = e.currentTarget;
+          if (img.dataset["fallbackApplied"]) return;
+          img.dataset["fallbackApplied"] = "1";
+          img.src = supplyImage(name);
+        }}
+      />
     </span>
   );
 }
@@ -128,6 +149,18 @@ function SupplyEditor({
         setDraft({ ...draft, [key]: e.currentTarget.value }),
     };
   }
+
+  const packageOptions = useMemo(() => {
+    const seen = new Set<string>();
+    return PACKAGE_OPTIONS.map((option) => ({
+      key: option.key,
+      value: option.label(),
+    })).filter((option) => {
+      if (seen.has(option.value)) return false;
+      seen.add(option.value);
+      return true;
+    });
+  }, []);
 
   const minQuantity = Number(draft.min);
   const maxQuantity = Number(draft.max);
@@ -231,8 +264,18 @@ function SupplyEditor({
                       : "border-border bg-background hover:bg-muted/60"
                   }`}
                 >
-                  <img src={previewSrc} alt="" className="h-9 w-9 object-contain" />
-                  <span className="truncate w-full">{option.label()}</span>
+                  <img
+                    src={previewSrc}
+                    alt=""
+                    className="h-9 w-9 object-contain"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (img.dataset["fallbackApplied"]) return;
+                      img.dataset["fallbackApplied"] = "1";
+                      img.src = supplyImage(draft.name);
+                    }}
+                  />
+                  <span className="w-full truncate">{option.label()}</span>
                 </button>
               );
             })}
@@ -248,11 +291,9 @@ function SupplyEditor({
             placeholder={packaging("bag")}
           />
           <datalist id="ws-packages">
-            {["bag", "box", "bottle", "bundle", "roll", "pack", "unit", "jug", "bale"].map(
-              (unit) => (
-                <option key={unit} value={packaging(unit)} />
-              ),
-            )}
+            {packageOptions.map((option) => (
+              <option key={option.key} value={option.value} />
+            ))}
           </datalist>
           <Field
             label={t("Contents per package", "Conteúdo por embalagem", "Contenido por envase")}
