@@ -62,7 +62,6 @@ export function Receipt({ order, onBack, onCloseCheck, pending = false, children
         </div>
         <img className="w-full self-end" src="/wick/box.svg" alt="" />
       </div>
-      <Language />
       <section className="tracking-card tracking-receipt mt-5.5 px-4 pt-5">
         <p className="text-[11px] font-bold tracking-[.08em] text-(--tracking-red) uppercase">
           {cartName(order.local).replace(" · ", "   /   ")}

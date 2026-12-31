@@ -35,6 +35,7 @@ import { ListaVazia, mensagemDeErro } from "./estados-de-lista";
 import { RequestHeader, RequestReview } from "./request-review";
 import "./new-request.css";
 import { Language } from "./language";
+import { WickLogo } from "./logo";
 
 interface NewRequestProps {
   local: string;
@@ -301,9 +302,12 @@ export function NovaReposicaoForm({
           }
           onBack={adding ? () => setAdding(false) : onBack}
         />
-        <h2 className="mt-10 text-[28px] leading-tight">
-          {t("What do you need?", "O que está faltando?", "¿Qué hace falta?")}
-        </h2>
+        <header className="flex min-h-11 items-center justify-between">
+          <WickLogo className="w-27.5" />
+          {/* <span className="rounded-full bg-(--tracking-light-green) px-3 py-1.5 text-xs font-bold text-(--tracking-success)">
+            {t("What do you need?", "O que está faltando?", "¿Qué hace falta?")}
+          </span> */}
+        </header>{" "}
         <Language />
         <p className="mt-4 mb-7 text-(--request-caption)">
           {adding

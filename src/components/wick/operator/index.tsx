@@ -194,7 +194,6 @@ export function Operator({ session, orderId, select }: Props) {
                     <h2 className="text-[21px] font-bold">
                       {t("In progress", "Em andamento", "En curso")}
                     </h2>
-                    <Language />
                     {open.length > 1 && (
                       <button
                         className="min-h-11 text-sm font-bold text-primary"
