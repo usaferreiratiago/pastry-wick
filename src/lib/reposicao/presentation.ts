@@ -170,36 +170,70 @@ const packages = [
   ["jug", "jugs", "galão", "galões", "garrafa", "garrafas"],
 ] as const;
 
+function translateSize(rawSize: string): string {
+  const trimmed = rawSize.trim();
+  const match = /^(\d+(?:[.,]\d+)?)\s*(.+)$/.exec(trimmed);
+  if (!match) return trimmed;
+
+  const amount = match[1] ?? trimmed;
+  const unitKey = key(match[2] ?? "");
+
+  if (
+    unitKey === "unidades" ||
+    unitKey === "unidade" ||
+    unitKey === "units" ||
+    unitKey === "unit" ||
+    unitKey === "unidades"
+  ) {
+    const count = Number(amount.replace(",", "."));
+    if (count === 1) return `${amount} ${t("unit", "unidade", "unidad")}`;
+    return `${amount} ${t("units", "unidades", "unidades")}`;
+  }
+
+  return `${amount} ${match[2]?.trim() ?? ""}`.trim();
+}
+
 function packageInfo(raw: string) {
   const unit = raw.trim();
-  const parts = /^(?<name>\S+)(?: de (?<size>.+))?$/i.exec(unit)?.groups;
-  const name = parts?.["name"]?.toLowerCase();
-  const labels = packages.find(([en, , pt, , es]) => name === pt || name === en || name === es);
-  return { labels, size: parts?.["size"] };
+  const parts = /^(?<name>\S+?)(?:\s+(?:de|of|·)\s+(?<size>.+))?$/i.exec(unit)?.groups;
+  const name = parts?.["name"] ? key(parts["name"]) : undefined;
+  const labels = name
+    ? packages.find(([en, enPl, pt, ptPl, es, esPl]) =>
+        [en, enPl, pt, ptPl, es, esPl].some((variant) => key(variant) === name),
+      )
+    : undefined;
+  return { labels, size: parts?.["size"]?.trim() };
 }
 
 export function quantityLabel(item: Pick<ItemReposicao, "nome" | "unidadeMedida" | "quantidade">) {
-  const { labels } = packageInfo(item.unidadeMedida);
+  const { labels, size } = packageInfo(item.unidadeMedida);
   const count = item.quantidade;
   const displayName = supplyName(item.nome);
   if (!labels) return count + " × " + displayName;
+
   const name = displayName.toLocaleLowerCase(getLocale());
   const unit =
     count === 1 ? t(labels[0], labels[2], labels[4]) : t(labels[1], labels[3], labels[5]);
-  return count + " " + unit + t(" of ", " de ", " de ") + name;
+  const localizedSize = size ? ` (${translateSize(size)})` : "";
+
+  return count + " " + unit + localizedSize + t(" of ", " de ", " de ") + name;
 }
 
 export function packaging(raw: string) {
   const { labels, size } = packageInfo(raw);
-  // The API keeps the legacy " de " separator in each package snapshot.
-  if (!labels) return t(raw.replace(" de ", " · "), raw, raw);
-  const english =
-    size && /^\d+(?:[.,]\d+)?\s*(?:kg|g|l|ml|lb|oz)$/i.test(size)
-      ? size + " " + labels[0]
-      : labels[0] + " · " + size;
-  const text = size
-    ? t(english, labels[2] + " de " + size, labels[4] + " de " + size)
+  if (!labels) return t(raw.replace(/\s+de\s+/i, " · "), raw, raw);
+
+  const localizedSize = size ? translateSize(size) : undefined;
+  const english = localizedSize
+    ? /^\d+(?:[.,]\d+)?\s*(?:kg|g|l|ml|lb|oz)$/i.test(localizedSize)
+      ? localizedSize + " " + labels[0]
+      : labels[0] + " · " + localizedSize
+    : labels[0];
+
+  const text = localizedSize
+    ? t(english, labels[2] + " de " + localizedSize, labels[4] + " de " + localizedSize)
     : t(labels[0], labels[2], labels[4]);
+
   return text.charAt(0).toLocaleUpperCase(getLocale()) + text.slice(1);
 }
 
