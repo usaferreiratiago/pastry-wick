@@ -25,7 +25,10 @@ export default defineConfig({
 
   plugins: [
     tailwindcss(),
-    nitro(),
+    nitro({
+      preset: "vercel",
+      compatibilityDate: "2026-12-26",
+    }),
     tanstackStart({
       server: {
         entry: "server",
