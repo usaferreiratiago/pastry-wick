@@ -5,11 +5,14 @@ import { supplyName } from "@/lib/reposicao/presentation";
 import type { Sessao } from "@/lib/sessao";
 
 export type SetupSection = "overview" | "carts" | "supplies" | "team";
+export type PageView =
+  "new" | "detail" | "edit" | "saved" | "code" | "members" | "member-new" | "member-edit";
 export type Page = {
   section: SetupSection;
-  view?: "new" | "detail" | "edit" | "saved" | "code";
+  view?: PageView;
   id?: string;
   cartId?: string;
+  supplierId?: string;
 };
 export type SetupProps = {
   session: Sessao;
@@ -30,6 +33,7 @@ export type MemberExtraFields = {
   taxIdCountry?: TaxIdCountry | undefined;
   cpf?: string | undefined;
   ssn?: string | undefined;
+  pixKey?: string | undefined;
   avatarUrl?: string | undefined;
 };
 
@@ -59,6 +63,19 @@ export function pageTitle(page: Page, data: SetupData | undefined) {
     return t("Edit access", "Editar acesso", "Editar acceso");
   }
   if (page.view === "code") return t("Access code", "Código de acesso", "Código de acceso");
+  if (page.view === "members") {
+    return t("Supplier team", "Equipe do fornecedor", "Equipo del proveedor");
+  }
+  if (page.view === "member-new") {
+    return t("New supplier contact", "Novo contato do fornecedor", "Nuevo contacto del proveedor");
+  }
+  if (page.view === "member-edit") {
+    return t(
+      "Edit supplier contact",
+      "Editar contato do fornecedor",
+      "Editar contacto del proveedor",
+    );
+  }
   if (page.id && page.view) {
     if (page.section === "carts") {
       const cart = data?.carts.find((c) => c.id === page.id);

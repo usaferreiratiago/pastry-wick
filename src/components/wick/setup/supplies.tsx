@@ -7,9 +7,10 @@ import {
   Pencil,
   Search,
   Smartphone,
+  Users,
   X,
 } from "lucide-react";
-import type { Supply } from "@/hooks/use-setup";
+import type { Member, MemberInput, Supply } from "@/hooks/use-setup";
 import { t } from "@/lib/i18n";
 import { packaging, quantityLabel, supplyImage, supplyName } from "@/lib/reposicao/presentation";
 import {
@@ -26,12 +27,27 @@ import {
   Toggle,
 } from "./shared";
 import { packageUnit, type Controls } from "./model";
+import {
+  SupplierMemberAvatar,
+  SuppliersMembersForm,
+  type SupplierMember,
+  type SupplierMemberInput,
+} from "./suppliers-members-form";
 
 type SupplyWithIcon = Supply & { icon?: string | undefined };
 type SupplyDraftInput = Omit<Supply, "id"> & {
   id?: string | undefined;
   icon?: string | undefined;
 };
+
+type SuppliesApiExtension = {
+  saveSupplierMember?: (payload: SupplierMemberInput) => Promise<SupplierMember>;
+  inviteSupplierMember?: (member: SupplierMember) => Promise<void>;
+  inviteMember?: (member: Member) => Promise<void>;
+  supplierMembers?: SupplierMember[];
+};
+
+type SupplierTeamMode = "catalog" | "members" | "new" | "edit";
 
 const PACKAGE_OPTIONS = [
   { key: "bag", label: () => packaging("bag") },
@@ -528,8 +544,20 @@ function SupplySaved({
 
 export function Supplies({ page, api, session, data, go }: Controls) {
   const supplies = data.supplies as SupplyWithIcon[];
+  const extApi = api as Controls["api"] & SuppliesApiExtension;
+  const extData = data as Controls["data"] & {
+    suppliers?: Array<{ id: string; name: string; active?: boolean }>;
+  };
+
   const [search, setSearch] = useState("");
   const [selectedSupplyId, setSelectedSupplyId] = useState<string | undefined>(undefined);
+  const [teamMode, setTeamMode] = useState<SupplierTeamMode>("catalog");
+  const [editingMemberId, setEditingMemberId] = useState<string | undefined>(undefined);
+  const [supplierMembers, setSupplierMembers] = useState<SupplierMember[]>(
+    () => extApi.supplierMembers ?? [],
+  );
+  const [savedMemberNotice, setSavedMemberNotice] = useState<SupplierMember | null>(null);
+
   const filteredSupplies = useMemo(
     () => supplies.filter((s) => matchesSupply(s, search)),
     [supplies, search],
@@ -539,6 +567,61 @@ export function Supplies({ page, api, session, data, go }: Controls) {
     filteredSupplies.find((s) => s.id === page.id) ??
     filteredSupplies[0];
   const item = supplies.find((s) => s.id === page.id) ?? listItem;
+
+  const suppliers = useMemo(() => {
+    if (extData.suppliers?.length) return extData.suppliers;
+    return [
+      {
+        id: "default-supplier",
+        name: session.rede || t("Main supplier", "Fornecedor principal", "Proveedor principal"),
+        active: true,
+      },
+    ];
+  }, [extData.suppliers, session.rede]);
+
+  const activeSupplierId = page.supplierId ?? suppliers[0]?.id ?? "default-supplier";
+
+  const editingSupplierMember = useMemo(() => {
+    if (!editingMemberId) return undefined;
+    return supplierMembers.find((m) => m.id === editingMemberId);
+  }, [editingMemberId, supplierMembers]);
+
+  async function handleSaveSupplierMember(payload: SupplierMemberInput): Promise<SupplierMember> {
+    const saved = extApi.saveSupplierMember
+      ? await extApi.saveSupplierMember(payload)
+      : ((await api.saveMember(payload as MemberInput)) as SupplierMember);
+
+    const normalized: SupplierMember = {
+      ...payload,
+      ...saved,
+      id: saved.id ?? payload.id ?? `sup-member-${Date.now()}`,
+      supplierId: payload.supplierId ?? activeSupplierId,
+      pixKey: payload.pixKey ?? "",
+      phone: payload.phone ?? "",
+      notes: payload.notes ?? "",
+    };
+
+    setSupplierMembers((prev) => {
+      const exists = prev.some((m) => m.id === normalized.id);
+      return exists
+        ? prev.map((m) => (m.id === normalized.id ? normalized : m))
+        : [normalized, ...prev];
+    });
+    setSavedMemberNotice(normalized);
+    return normalized;
+  }
+
+  async function handleInviteSupplierMember(member: SupplierMember) {
+    if (extApi.inviteSupplierMember) {
+      await extApi.inviteSupplierMember(member);
+    } else if (extApi.inviteMember) {
+      await extApi.inviteMember(member as Member);
+    }
+    setSavedMemberNotice(member);
+    setEditingMemberId(undefined);
+    setTeamMode("members");
+  }
+
   if (page.view === "edit" || page.view === "new")
     return (
       <SupplyEditor
@@ -550,6 +633,134 @@ export function Supplies({ page, api, session, data, go }: Controls) {
     );
   if (page.view === "saved" && item)
     return <SupplySaved item={item} session={session} data={data} go={go} />;
+
+  if (teamMode !== "catalog") {
+    const teamGo: Controls["go"] = (nextPage) => {
+      if (nextPage.section === "supplies") {
+        if (nextPage.view === "detail" && nextPage.id) {
+          setEditingMemberId(nextPage.id);
+          setTeamMode("members");
+          return;
+        }
+        setEditingMemberId(undefined);
+        setTeamMode("members");
+        return;
+      }
+      setTeamMode("catalog");
+      go(nextPage);
+    };
+
+    return (
+      <>
+        <Banner
+          title={t("Supplier team", "Equipe do fornecedor", "Equipo del proveedor")}
+          description={t(
+            "Manage supplier contacts, CPF and PIX keys for payouts.",
+            "Gerencie contatos do fornecedor, CPF e chaves PIX para repasses.",
+            "Gestiona contactos del proveedor, CPF y claves PIX para pagos.",
+          )}
+          section="supplies"
+          add={() => {
+            setEditingMemberId(undefined);
+            setTeamMode("new");
+          }}
+          icon={Users}
+        />
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            className="cw-button inline-flex items-center gap-1.5"
+            onClick={() => {
+              setEditingMemberId(undefined);
+              setTeamMode("catalog");
+              go({ section: "supplies" });
+            }}
+          >
+            <ArrowLeft size={16} />
+            {backLabel()}
+          </button>
+          {teamMode === "members" && (
+            <button
+              type="button"
+              className="cw-button cw-primary"
+              onClick={() => {
+                setEditingMemberId(undefined);
+                setTeamMode("new");
+              }}
+            >
+              {t("Add contact", "Adicionar contato", "Agregar contacto")}
+            </button>
+          )}
+        </div>
+        {savedMemberNotice && teamMode === "members" && (
+          <div className="mb-4 rounded-xl border bg-muted/40 p-3 text-sm">
+            <strong>{savedMemberNotice.fullName}</strong> {t("saved.", "salvo.", "guardado.")}
+            {savedMemberNotice.pixKey ? ` PIX: ${savedMemberNotice.pixKey}` : ""}
+          </div>
+        )}
+        {teamMode === "members" ? (
+          <div className="cw-card ws-panel">
+            <PanelTitle
+              title={t("Supplier contacts", "Contatos do fornecedor", "Contactos del proveedor")}
+              subtitle={session.rede}
+            />
+            {supplierMembers.length === 0 ? (
+              <p className="text-muted-foreground">
+                {t(
+                  "No supplier contacts registered yet.",
+                  "Nenhum contato de fornecedor cadastrado ainda.",
+                  "Aún no hay contactos de proveedores registrados.",
+                )}
+              </p>
+            ) : (
+              supplierMembers.map((member) => {
+                const memberCopy = [
+                  member.email,
+                  member.cpf ? `CPF: ${member.cpf}` : null,
+                  member.pixKey ? `PIX: ${member.pixKey}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+
+                return (
+                  <Row
+                    key={member.id}
+                    visual={
+                      <SupplierMemberAvatar
+                        name={member.fullName}
+                        avatarUrl={member.avatarUrl}
+                        size="sm"
+                      />
+                    }
+                    title={member.fullName}
+                    {...(memberCopy ? { copy: memberCopy } : {})}
+                    onClick={() => {
+                      setEditingMemberId(member.id);
+                      setTeamMode("edit");
+                    }}
+                  />
+                );
+              })
+            )}
+          </div>
+        ) : (
+          <SuppliersMembersForm
+            key={`${teamMode}-${editingMemberId ?? "new"}`}
+            person={teamMode === "edit" ? editingSupplierMember : undefined}
+            supplierId={activeSupplierId}
+            suppliers={suppliers}
+            data={data}
+            api={api}
+            go={teamGo}
+            page={page}
+            invite={handleInviteSupplierMember}
+            saveSupplierMember={handleSaveSupplierMember}
+          />
+        )}
+      </>
+    );
+  }
+
   const edit = (supply: SupplyWithIcon) => go({ section: "supplies", view: "edit", id: supply.id });
   return (
     <>
@@ -564,8 +775,8 @@ export function Supplies({ page, api, session, data, go }: Controls) {
         add={() => go({ section: "supplies", view: "new" })}
         icon={Boxes}
       />
-      <div className="mb-4">
-        <div className="relative flex items-center">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="relative flex min-w-60 flex-1 items-center">
           <Search size={18} className="pointer-events-none absolute left-3 text-muted-foreground" />
           <input
             type="search"
@@ -590,6 +801,17 @@ export function Supplies({ page, api, session, data, go }: Controls) {
             </button>
           )}
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            setEditingMemberId(undefined);
+            setTeamMode("members");
+          }}
+          className="cw-button inline-flex items-center gap-1.5"
+        >
+          <Users size={16} />
+          {t("Supplier team", "Equipe do fornecedor", "Equipo del proveedor")}
+        </button>
       </div>
       <style>{`
         .supply-row-no-chevron .cw-chevron,
