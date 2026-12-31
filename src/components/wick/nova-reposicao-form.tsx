@@ -71,7 +71,7 @@ const PENDING_SUPPLIES = [
   { key: "oil", src: "/wick/oil.svg", label: () => t("Oil", "Óleo", "Aceite") },
   {
     key: "coconut",
-    src: "/wick/coconut_2.svg",
+    src: "/wick/coconut.svg",
     fallbackSrc: "/wick/coconut.svg",
     label: () => t("Coconut", "Coco", "Coco"),
   },
