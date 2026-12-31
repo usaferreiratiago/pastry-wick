@@ -31,6 +31,48 @@ type MemberDraft = MemberInput & MemberExtraFields;
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
+export function MemberAvatar({
+  name,
+  avatarUrl,
+  size = "md",
+  tone = "gold",
+}: {
+  name: string;
+  avatarUrl?: string | undefined;
+  size?: "sm" | "md" | "lg";
+  tone?: "gold" | "yellow";
+}) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const src = avatarUrl?.trim() ?? "";
+  const showPhoto = Boolean(src) && failedUrl !== src;
+
+  const dimensions =
+    size === "lg" ? "h-16 w-16" : size === "sm" ? "h-9 w-9 text-xs" : "h-11 w-11 text-sm";
+
+  if (showPhoto) {
+    return (
+      <span
+        className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted ${dimensions}`}
+      >
+        <img
+          src={src}
+          alt={name || t("Profile photo", "Foto de perfil", "Foto de perfil")}
+          className="h-full w-full object-cover"
+          onError={() => setFailedUrl(src)}
+        />
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className={`cw-circle ${tone === "yellow" ? "cw-yellow" : "ws-gold"} shrink-0 ${dimensions}`}
+    >
+      {name.trim() ? initials(name) : <UserRound size={size === "lg" ? 22 : 19} />}
+    </span>
+  );
+}
+
 export function Permissions({ role }: { role: Member["role"] }) {
   const operator = role === "operator";
   const manager = role === "manager";
@@ -262,19 +304,7 @@ export function MemberForm({
         />
 
         <div className="mb-5 flex flex-wrap items-center gap-4 rounded-2xl border p-4">
-          <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted">
-            {draft.avatarUrl ? (
-              <img
-                src={draft.avatarUrl}
-                alt={draft.fullName || t("Profile photo", "Foto de perfil", "Foto de perfil")}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <span className="cw-circle ws-gold">
-                {draft.fullName.trim() ? initials(draft.fullName) : <UserRound size={22} />}
-              </span>
-            )}
-          </div>
+          <MemberAvatar name={draft.fullName} avatarUrl={draft.avatarUrl} size="lg" />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold">
               {t("Profile photo", "Foto de perfil", "Foto de perfil")}
@@ -472,6 +502,7 @@ export function MemberForm({
           subtitle={roleLabel(draft.role)}
         />
         <div className="ws-person mb-5 border-b pb-4">
+          <MemberAvatar name={draft.fullName} avatarUrl={draft.avatarUrl} size="md" />
           <div className="min-w-0">
             <strong className="block truncate">
               {draft.fullName.trim() || t("New member", "Novo membro", "Nuevo miembro")}
