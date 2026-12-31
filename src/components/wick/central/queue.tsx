@@ -231,6 +231,7 @@ export function Menu({
               ["carts", Store],
               ["supplies", Boxes],
               ["team", Users],
+              ["supplier-members", Truck],
             ] as const
           ).map(([name, Icon]) => (
             <button
