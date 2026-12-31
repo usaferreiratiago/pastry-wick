@@ -34,14 +34,15 @@ import { QuantityControl } from "./quantity-control";
 import { ListaVazia, mensagemDeErro } from "./estados-de-lista";
 import { RequestHeader, RequestReview } from "./request-review";
 import "./new-request.css";
+import { Language } from "./language";
 
 interface NewRequestProps {
   local: string;
   solicitante: string;
-  endereco?: string | null;
+  endereco?: string | null | undefined;
   initialSupplyId?: string | undefined;
-  onBack?: () => void;
-  onCreate?: (request: Reposicao) => void;
+  onBack?: (() => void) | undefined;
+  onCreate?: ((request: Reposicao) => void) | undefined;
 }
 
 interface LineItem {
@@ -54,6 +55,22 @@ interface Review {
   catalog: Insumo[];
   endereco: string | null;
 }
+
+const PENDING_SUPPLIES = [
+  { key: "ice", src: "/wick/ice.svg", label: () => t("Ice", "Gelo", "Hielo") },
+  {
+    key: "dough",
+    src: "/wick/dough.svg",
+    label: () => t("Pastry dough", "Massa de pastel", "Masa para empanadas"),
+  },
+  {
+    key: "sugarcane",
+    src: "/wick/sugarcane.svg",
+    label: () => t("Sugarcane", "Cana", "Caña de azúcar"),
+  },
+  { key: "oil", src: "/wick/oil.svg", label: () => t("Oil", "Óleo", "Aceite") },
+  { key: "coconut", src: "/wick/coconut.svg", label: () => t("Coconut", "Coco", "Coco") },
+] as const;
 
 function validateCatalog(review: Review, catalog: Insumo[]): ErrosNovaReposicao | null {
   const errors = validarNovaReposicao(review.request, catalog);
@@ -282,6 +299,7 @@ export function NovaReposicaoForm({
         <h2 className="mt-10 text-[28px] leading-tight">
           {t("What do you need?", "O que está faltando?", "¿Qué hace falta?")}
         </h2>
+        <Language />
         <p className="mt-4 mb-7 text-(--request-caption)">
           {adding
             ? t(
@@ -299,11 +317,21 @@ export function NovaReposicaoForm({
           <div
             role="status"
             aria-label={t("Loading supplies", "Carregando insumos", "Cargando insumos")}
-            className="grid grid-cols-2 gap-3"
+            className="grid grid-cols-2 gap-x-3 gap-y-3.5"
           >
-            {[1, 2, 3, 4].map((n) => (
-              <Skeleton key={n} className="h-48 rounded-[18px]" />
+            {PENDING_SUPPLIES.map((item) => (
+              <div
+                key={item.key}
+                className="supply-choice pointer-events-none flex h-full w-full flex-col items-center justify-center opacity-75"
+              >
+                <img src={item.src} alt="" className="h-16 w-16 object-contain opacity-60" />
+                <span className="mx-1 mt-3 text-[17px] leading-tight font-bold">
+                  {item.label()}
+                </span>
+                <Skeleton className="mt-2 h-4 w-20 rounded-md" />
+              </div>
             ))}
+            <Skeleton className="h-48 rounded-[18px]" />
           </div>
         ) : supplies.isError ? (
           <div role="alert">
@@ -366,7 +394,7 @@ export function NovaReposicaoForm({
             </ul>
           </>
         )}
-        <p className="mt-[53px] flex min-h-[77px] items-start gap-3 rounded-2xl bg-(--request-yellow) p-4 text-[15px] leading-[1.4] font-semibold text-[oklch(0.5_0.14_58)]">
+        <p className="mt-13.25 flex min-h-19.25 items-start gap-3 rounded-2xl bg-(--request-yellow) p-4 text-[15px] leading-[1.4] font-semibold text-[oklch(0.5_0.14_58)]">
           <MapPin size={20} aria-hidden="true" className="mt-0.5 shrink-0" />
           {deliveryMessage(local)}
         </p>
@@ -386,14 +414,14 @@ export function NovaReposicaoForm({
         title={t("Request supplies", "Pedir reposição", "Solicitar insumos")}
         onBack={initialSupplyId && onBack ? onBack : () => setRows([])}
       />
-      <ul className="mt-[29px] space-y-6">
+      <ul className="mt-7.25 space-y-6">
         {rows.map((row, index) => {
           const supply = catalog.find((i) => i.id === row.insumoId);
           const error = errors?.itens[index];
           const errorId = `${id}-error-${index}`;
           return (
             <li key={row.insumoId}>
-              <div className="flex min-h-[143px] items-center justify-between gap-2 rounded-[20px] bg-primary py-3 pr-3 pl-[18px] text-white">
+              <div className="flex min-h-35.75 items-center justify-between gap-2 rounded-4xl bg-primary py-3 pr-3 pl-4.5 text-white">
                 <div>
                   <h2 className="text-2xl">
                     {supply
@@ -417,7 +445,7 @@ export function NovaReposicaoForm({
                 <img
                   src={supplyImage(supply?.nome ?? "")}
                   alt=""
-                  className="size-[119px] max-w-[43%] object-contain"
+                  className="size-29.75 max-w-[43%] object-contain"
                 />
               </div>
               <QuantityControl

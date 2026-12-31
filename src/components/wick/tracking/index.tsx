@@ -32,6 +32,7 @@ import { RequestHeader } from "../request-review";
 import { Receipt } from "./receipt";
 import { Timeline } from "./timeline";
 import "./tracking.css";
+import { Language } from "../language";
 
 interface TrackingProps {
   order: Reposicao;
@@ -48,12 +49,12 @@ function Supplies({ order }: { order: Reposicao }) {
       {order.itens.map((item) => (
         <li
           key={item.insumoId}
-          className="flex items-center gap-4 rounded-[20px] bg-primary p-4 text-white"
+          className="flex items-center gap-4 rounded-4xl bg-primary p-4 text-white"
         >
           <img
             src={supplyImage(item.nome)}
             alt=""
-            className="size-[82px] shrink-0 rounded-2xl bg-primary-foreground object-contain"
+            className="size-20.5 shrink-0 rounded-2xl bg-primary-foreground object-contain"
           />
           <div>
             <h3 className="text-xl leading-tight">{quantityLabel(item)}</h3>
@@ -81,7 +82,7 @@ function DemoLink({ order }: { order: Reposicao }) {
       <Link
         to="/painel"
         search={{ order: order.id }}
-        className="flex min-h-[50px] w-[73%] items-center justify-center gap-2 rounded-[15px] bg-[oklch(0.941_0.033_42)] px-2 py-3 text-center text-sm font-bold text-primary"
+        className="flex min-h-12.5 w-[73%] items-center justify-center gap-2 rounded-[15px] bg-[oklch(0.941_0.033_42)] px-2 py-3 text-center text-sm font-bold text-primary"
       >
         <Monitor size={17} aria-hidden="true" className="shrink-0" />
         {label}
@@ -104,7 +105,7 @@ function CancelRequest({ pending, onCancel }: { pending: boolean; onCancel: () =
           {t("Cancel request", "Cancelar pedido", "Cancelar solicitud")}
         </button>
       </AlertDialogTrigger>
-      <AlertDialogContent className="w-[calc(100%-40px)] max-w-sm rounded-[20px]">
+      <AlertDialogContent className="w-[calc(100%-40px)] max-w-sm rounded-4xl">
         <AlertDialogHeader>
           <AlertDialogTitle>
             {t("Cancel this request?", "Cancelar este pedido?", "¿Cancelar esta solicitud?")}
@@ -284,7 +285,8 @@ export function Tracking({ order, session, onBack }: TrackingProps) {
       <h2 aria-live="polite" className="mt-6 text-[28px] leading-tight">
         {canceled ? labels.cancelada : labels[order.status]}
       </h2>
-      <p className="mt-3 mb-[21px] text-[15px] text-(--tracking-caption)">
+      <Language />
+      <p className="mt-3 mb-5.25 text-[15px] text-(--tracking-caption)">
         {location}
         <span className="mx-3.5">/</span>
         {t("Requested at ", "Solicitado às ", "Solicitado a las ")}
@@ -304,7 +306,7 @@ export function Tracking({ order, session, onBack }: TrackingProps) {
           {canCancel && <CancelRequest pending={pending} onCancel={() => void submit("cancel")} />}
           {alert}
           {order.status === "assumida" && (
-            <p className="tracking-notice mt-[22px]">
+            <p className="tracking-notice mt-5.5">
               <PackageOpen size={20} aria-hidden="true" />
               {t(
                 "The central team is preparing your request. You can track dispatch here.",
@@ -314,7 +316,7 @@ export function Tracking({ order, session, onBack }: TrackingProps) {
             </p>
           )}
           {order.status === "despachada" && (
-            <p className="tracking-notice mt-[26px]">
+            <p className="tracking-notice mt-6.5">
               <ClipboardCheck size={20} aria-hidden="true" />
               {t(
                 "Check the quantity and condition of the supplies when they arrive.",

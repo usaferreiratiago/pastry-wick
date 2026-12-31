@@ -15,6 +15,7 @@ import type { Sessao } from "@/lib/sessao";
 import { t } from "@/lib/i18n";
 import { BackBar, Help, Identity } from "./shared";
 import "./entry.css";
+import { Language } from "../language";
 
 export type Dialog = "confirm" | "choose" | "logout" | "blocked";
 type Props = {
@@ -88,6 +89,7 @@ export function Assignment({ session, screen, change, close, choose, canReturn, 
             {illustration}
             <div>
               <h1>{t("Sign out?", "Sair da conta?", "¿Cerrar sesión?")}</h1>
+              <Language />
               <p className="intro">
                 {t(
                   "You’ll need to sign in again to request or track supplies on this device.",
@@ -125,6 +127,7 @@ export function Assignment({ session, screen, change, close, choose, canReturn, 
         ) : (
           <>
             <div>
+              <Language />
               <h1>
                 {list
                   ? t("Where will you work?", "Onde você vai trabalhar?", "¿Dónde vas a trabajar?")

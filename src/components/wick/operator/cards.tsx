@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n";
 import { supplyImage, quantityLabel, packaging, supplyName } from "@/lib/reposicao/presentation";
 import { ROTULO_STATUS } from "@/lib/reposicao/regras";
 import type { Sessao } from "@/lib/sessao";
+import { Language } from "../language";
 
 type Start = (itemId?: string) => void;
 

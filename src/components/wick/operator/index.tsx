@@ -13,6 +13,7 @@ import { NovaReposicaoForm } from "../nova-reposicao-form";
 import { Tracking } from "../tracking";
 import { CartCard, OrderCard, QuickOrder } from "./cards";
 import { shortDate } from "./date";
+import { Language } from "../language";
 
 type Tab = "home" | "orders" | "updates" | "profile";
 type Select = (id?: string) => void;
@@ -168,6 +169,7 @@ export function Operator({ session, orderId, select }: Props) {
             {initials}
           </span>
         </button>
+        <Language />
       </header>
       <main>
         {tab !== "home" && (
@@ -192,6 +194,7 @@ export function Operator({ session, orderId, select }: Props) {
                     <h2 className="text-[21px] font-bold">
                       {t("In progress", "Em andamento", "En curso")}
                     </h2>
+                    <Language />
                     {open.length > 1 && (
                       <button
                         className="min-h-11 text-sm font-bold text-primary"
