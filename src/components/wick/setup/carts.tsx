@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ArrowLeft,
   ChevronRight,
@@ -69,44 +69,69 @@ function compactAlnum(value: string) {
   return stripAccents(value).replace(/[^a-z0-9]/g, "");
 }
 
-function matchesCart(cart: Cart, query: string) {
+function digitsOnly(value: string) {
+  return value.replace(/\D+/g, "");
+}
+
+function collectPrimitiveValues(value: unknown, depth = 0, out: string[] = []): string[] {
+  if (depth > 2 || value == null) return out;
+  if (typeof value === "string" || typeof value === "number") {
+    out.push(String(value));
+    return out;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectPrimitiveValues(item, depth + 1, out);
+    return out;
+  }
+  if (typeof value === "object") {
+    for (const val of Object.values(value as Record<string, unknown>)) {
+      collectPrimitiveValues(val, depth + 1, out);
+    }
+  }
+  return out;
+}
+
+function matchesCart(cart: Cart, cartOrders: Reposicao[], query: string) {
   const normalizedQuery = normalize(query);
   if (!normalizedQuery) return true;
 
-  const compactQuery = compactAlnum(query);
-  const codeFields = [cart.code, cart.id, cartTitle(cart)]
-    .filter((v): v is string => Boolean(v))
-    .map((v) => compactAlnum(v));
+  const rawValues = [
+    ...collectPrimitiveValues(cart),
+    cartTitle(cart),
+    streetAddress(cart),
+    districtAddress(cart),
+    ...cartOrders.flatMap((order) => [
+      order.id,
+      orderNumber(order),
+      order.local,
+      order.solicitante,
+    ]),
+  ];
 
-  if (compactQuery && codeFields.some((field) => field.includes(compactQuery))) {
-    return true;
+  const compactQuery = compactAlnum(query);
+  const queryDigits = digitsOnly(query);
+
+  if (compactQuery) {
+    const matchesCompact = rawValues.some((v) => compactAlnum(v).includes(compactQuery));
+    if (matchesCompact) return true;
+  }
+
+  if (queryDigits.length >= 2) {
+    const matchesDigits = rawValues.some((v) => digitsOnly(v).includes(queryDigits));
+    if (matchesDigits) return true;
   }
 
   const tokens = normalizedQuery.split(" ").filter(Boolean);
-  const textFields = [
-    cart.code,
-    cart.id,
-    cart.name,
-    cartTitle(cart),
-    cart.street,
-    cart.number,
-    cart.district,
-    cart.city,
-    cart.reference,
-    streetAddress(cart),
-    districtAddress(cart),
-  ]
-    .filter((v): v is string => Boolean(v))
-    .map((v) => normalize(v));
-
-  const joinedText = textFields.join(" ");
+  const joinedText = rawValues.map((v) => normalize(v)).join(" ");
   const joinedCompact = compactAlnum(joinedText);
 
   return tokens.every((token) => {
     const tokenCompact = compactAlnum(token);
+    const tokenDigits = digitsOnly(token);
     return (
       joinedText.includes(token) ||
-      (tokenCompact.length > 0 && joinedCompact.includes(tokenCompact))
+      (tokenCompact.length > 0 && joinedCompact.includes(tokenCompact)) ||
+      (tokenDigits.length > 0 && rawValues.some((v) => digitsOnly(v).includes(tokenDigits)))
     );
   });
 }
@@ -434,18 +459,36 @@ function Latest({
 export function Carts({ data, session, orders, page, go, api, openOrder }: Controls) {
   const { carts, members } = data;
   const [search, setSearch] = useState("");
-  const filteredCarts = carts.filter((c) => matchesCart(c, search));
-  const listCart = filteredCarts.find((c) => c.id === page.id) ?? filteredCarts[0];
-  const cart = carts.find((c) => c.id === page.id) ?? listCart;
 
   function belongsTo(r: Reposicao, c: Cart) {
     return r.locationId ? r.locationId === c.id : shortName(r.local) === cartTitle(c);
   }
+
+  const ordersByCartId = useMemo(() => {
+    const map = new Map<string, Reposicao[]>();
+    for (const c of carts) {
+      map.set(
+        c.id,
+        orders.filter((r) => belongsTo(r, c)),
+      );
+    }
+    return map;
+  }, [carts, orders]);
+
+  const filteredCarts = useMemo(
+    () => carts.filter((c) => matchesCart(c, ordersByCartId.get(c.id) ?? [], search)),
+    [carts, ordersByCartId, search],
+  );
+
+  const listCart = filteredCarts.find((c) => c.id === page.id) ?? filteredCarts[0];
+  const cart = carts.find((c) => c.id === page.id) ?? listCart;
+
   function latest(c: Cart) {
-    return orders
-      .filter((r) => r.status !== "cancelada" && belongsTo(r, c))
+    return (ordersByCartId.get(c.id) ?? [])
+      .filter((r) => r.status !== "cancelada")
       .sort((a, b) => b.criadaEm.localeCompare(a.criadaEm))[0];
   }
+
   if (page.view === "new" || page.view === "edit")
     return (
       <CartEditor
@@ -453,8 +496,8 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
         selected={page.view === "new" ? undefined : cart}
         hasOpenOrders={
           !!cart &&
-          orders.some(
-            (r) => r.status !== "recebida" && r.status !== "cancelada" && belongsTo(r, cart),
+          (ordersByCartId.get(cart.id) ?? []).some(
+            (r) => r.status !== "recebida" && r.status !== "cancelada",
           )
         }
         session={session}
