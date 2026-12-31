@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import { t } from "@/lib/i18n";
 import {
   ArrowRight,
@@ -13,6 +14,7 @@ import {
   ListFilter,
   Package,
   PackageOpen,
+  Search,
   Truck,
   X,
 } from "lucide-react";
@@ -60,6 +62,103 @@ export type Filters = {
   location: string;
   priority: string;
 };
+
+function stripAccents(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function normalizeSearch(value: string) {
+  return stripAccents(value)
+    .replace(/#+/g, " ")
+    .replace(/[.,/\\-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function compactAlnum(value: string) {
+  return stripAccents(value).replace(/[^a-z0-9]/g, "");
+}
+
+function digitsOnly(value: string) {
+  return value.replace(/\D+/g, "");
+}
+
+function matchesOrder(order: Reposicao, query: string) {
+  const normalizedQuery = normalizeSearch(query);
+  if (!normalizedQuery) return true;
+
+  const receivedBy = order.historico.find((e) => e.status === "recebida")?.por ?? "";
+  const rawValues = [
+    order.id,
+    orderNumber(order),
+    order.solicitante,
+    receivedBy,
+    order.local,
+    shortName(order.local),
+    cartLabel(order),
+    summary(order),
+  ].filter((v): v is string => Boolean(v));
+
+  const compactQuery = compactAlnum(query);
+  const queryDigits = digitsOnly(query);
+
+  if (compactQuery && rawValues.some((v) => compactAlnum(v).includes(compactQuery))) {
+    return true;
+  }
+
+  if (queryDigits.length >= 2 && rawValues.some((v) => digitsOnly(v).includes(queryDigits))) {
+    return true;
+  }
+
+  const tokens = normalizedQuery.split(" ").filter(Boolean);
+  const joinedText = rawValues.map((v) => normalizeSearch(v)).join(" ");
+  const joinedCompact = compactAlnum(joinedText);
+
+  return tokens.every((token) => {
+    const tokenCompact = compactAlnum(token);
+    const tokenDigits = digitsOnly(token);
+    return (
+      joinedText.includes(token) ||
+      (tokenCompact.length > 0 && joinedCompact.includes(tokenCompact)) ||
+      (tokenDigits.length > 0 && rawValues.some((v) => digitsOnly(v).includes(tokenDigits)))
+    );
+  });
+}
+
+function SearchBar({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <div className="mb-4">
+      <div className="relative flex items-center">
+        <Search size={18} className="pointer-events-none absolute left-3 text-muted-foreground" />
+        <input
+          type="search"
+          value={value}
+          onChange={(e) => onChange(e.currentTarget.value)}
+          placeholder={t(
+            "Search by person name, code or cart name",
+            "Buscar por nome da pessoa, código ou nome do carrinho",
+            "Buscar por nombre de la persona, código o nombre del carrito",
+          )}
+          aria-label={t("Search orders", "Buscar pedidos", "Buscar pedidos")}
+          className="w-full rounded-lg border bg-background py-2.5 pr-10 pl-10 text-sm outline-none focus:ring-2 focus:ring-ring"
+        />
+        {value && (
+          <button
+            type="button"
+            onClick={() => onChange("")}
+            aria-label={t("Clear search", "Limpar busca", "Limpiar búsqueda")}
+            className="absolute right-3 text-muted-foreground hover:text-foreground"
+          >
+            <X size={16} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function Menu({
   session,
@@ -287,7 +386,10 @@ export function Queue({
   clearFilters: () => void;
   now: number;
 }) {
-  const filtered = !!(filters.location || filters.stage || filters.priority);
+  const [search, setSearch] = useState("");
+  const filteredList = useMemo(() => list.filter((r) => matchesOrder(r, search)), [list, search]);
+  const filtered = !!(filters.location || filters.stage || filters.priority || search.trim());
+
   return (
     <section className="cw-card cw-queue">
       <header className="cw-between">
@@ -297,7 +399,13 @@ export function Queue({
             : t("Request queue", "Fila de pedidos", "Cola de pedidos")}
         </h2>
         {filtered ? (
-          <button className="cw-active-filter" onClick={clearFilters}>
+          <button
+            className="cw-active-filter"
+            onClick={() => {
+              setSearch("");
+              clearFilters();
+            }}
+          >
             <X size={17} />
             {t("Clear filters", "Limpar filtros", "Quitar filtros")}
           </button>
@@ -308,7 +416,8 @@ export function Queue({
           </button>
         )}
       </header>
-      {!list.length && (
+      <SearchBar value={search} onChange={setSearch} />
+      {!filteredList.length && (
         <ListaVazia
           titulo={t(
             "No matching requests.",
@@ -324,7 +433,7 @@ export function Queue({
         </ListaVazia>
       )}
       <ul>
-        {list.map((r) => (
+        {filteredList.map((r) => (
           <li key={r.id}>
             <button aria-pressed={selected === r.id} onClick={() => select(r)}>
               <span className="cw-line">
@@ -361,6 +470,9 @@ export function DeliveryHistory({
   back: () => void;
   open: (r: Reposicao) => void;
 }) {
+  const [search, setSearch] = useState("");
+  const filteredList = useMemo(() => list.filter((r) => matchesOrder(r, search)), [list, search]);
+
   return (
     <section className="cw-card cw-history">
       <header className="cw-between">
@@ -379,19 +491,34 @@ export function DeliveryHistory({
           {t("Back to queue", "Voltar à fila", "Volver a la cola")}
         </button>
       </header>
-      {!list.length ? (
+      <SearchBar value={search} onChange={setSearch} />
+      {!filteredList.length ? (
         <ListaVazia
-          titulo={t(
-            "No confirmed deliveries yet.",
-            "Nenhuma entrega confirmada.",
-            "Aún no hay entregas confirmadas.",
-          )}
+          titulo={
+            search.trim()
+              ? t(
+                  "No matching deliveries.",
+                  "Nenhuma entrega encontrada.",
+                  "No se encontraron entregas.",
+                )
+              : t(
+                  "No confirmed deliveries yet.",
+                  "Nenhuma entrega confirmada.",
+                  "Aún no hay entregas confirmadas.",
+                )
+          }
         >
-          {t(
-            "Receipts appear here when the carts confirm delivery.",
-            "Os comprovantes aparecem aqui quando os carrinhos confirmam o recebimento.",
-            "Los comprobantes aparecen aquí cuando los carritos confirman la entrega.",
-          )}
+          {search.trim()
+            ? t(
+                "Clear the search to see all receipts.",
+                "Limpe a busca para ver todos os comprovantes.",
+                "Limpia la búsqueda para ver todos los comprobantes.",
+              )
+            : t(
+                "Receipts appear here when the carts confirm delivery.",
+                "Os comprovantes aparecem aqui quando os carrinhos confirmam o recebimento.",
+                "Los comprobantes aparecen aquí cuando los carritos confirman la entrega.",
+              )}
         </ListaVazia>
       ) : (
         <>
@@ -404,7 +531,7 @@ export function DeliveryHistory({
             <span>{t("Status", "Estado", "Estado")}</span>
           </div>
           <ol>
-            {list.map((r) => (
+            {filteredList.map((r) => (
               <li key={r.id}>
                 <button onClick={() => open(r)}>
                   <strong>{orderNumber(r)}</strong>

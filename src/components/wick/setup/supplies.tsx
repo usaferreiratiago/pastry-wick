@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ArrowLeft, Boxes, Package, Pencil, Smartphone } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ArrowLeft, Boxes, Package, Pencil, Search, Smartphone, X } from "lucide-react";
 import type { Supply } from "@/hooks/use-setup";
 import { t } from "@/lib/i18n";
 import { packaging, quantityLabel, supplyImage, supplyName } from "@/lib/reposicao/presentation";
@@ -18,11 +18,68 @@ import {
 } from "./shared";
 import { packageUnit, type Controls } from "./model";
 
+type SupplyWithIcon = Supply & { icon?: string | undefined };
+
+const SUPPLY_ICON_OPTIONS = [
+  { value: "", src: "", label: () => t("Auto", "Automático", "Automático") },
+  { value: "/wick/dough.svg", src: "/wick/dough.svg", label: () => t("Dough", "Massa", "Masa") },
+  { value: "/wick/oil.svg", src: "/wick/oil.svg", label: () => t("Oil", "Óleo", "Aceite") },
+  { value: "/wick/ice.svg", src: "/wick/ice.svg", label: () => t("Ice", "Gelo", "Hielo") },
+  {
+    value: "/wick/sugarcane.svg",
+    src: "/wick/sugarcane.svg",
+    label: () => t("Sugarcane", "Cana", "Caña"),
+  },
+  {
+    value: "/wick/coconut.svg",
+    src: "/wick/coconut.svg",
+    label: () => t("Coconut", "Coco", "Coco"),
+  },
+  { value: "/wick/box.svg", src: "/wick/box.svg", label: () => t("Box", "Caixa", "Caja") },
+  { value: "/wick/cart.svg", src: "/wick/cart.svg", label: () => t("Cart", "Carrinho", "Carrito") },
+] as const;
+
 const packageLabel = () => t("Packaging", "Embalagem", "Envase");
 const availableLabel = () => t("Available", "Disponível", "Disponible");
 const perOrder = () => t("Per order", "Por pedido", "Por pedido");
 const backLabel = () => t("Back to catalog", "Voltar ao catálogo", "Volver al catálogo");
 const catalog = () => t("Replenishment catalog", "Catálogo de reposição", "Catálogo de reposición");
+
+function resolveIcon(name: string, icon?: string) {
+  return icon && icon.trim() ? icon.trim() : supplyImage(name);
+}
+
+function normalizeSearch(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function matchesSupply(supply: Supply, query: string) {
+  const normalizedQuery = normalizeSearch(query);
+  if (!normalizedQuery) return true;
+
+  const tokens = normalizedQuery.split(" ").filter(Boolean);
+  const haystack = normalizeSearch(
+    [
+      supply.name,
+      supplyName(supply.name),
+      supply.packaging,
+      packaging(supply.packaging),
+      packaging(packageUnit(supply)),
+      supply.content,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+  const compactHaystack = haystack.replace(/\s+/g, "");
+
+  return tokens.every((token) => haystack.includes(token) || compactHaystack.includes(token));
+}
 
 function Availability({ active }: { active: boolean }) {
   return (
@@ -31,8 +88,17 @@ function Availability({ active }: { active: boolean }) {
     </Badge>
   );
 }
-function Illustration({ name, large = false }: { name: string; large?: boolean }) {
-  const src = supplyImage(name);
+
+function Illustration({
+  name,
+  icon,
+  large = false,
+}: {
+  name: string;
+  icon?: string | undefined;
+  large?: boolean;
+}) {
+  const src = resolveIcon(name, icon);
   return (
     <span className={large ? "ws-art ws-art-large" : "ws-art"} data-icon={src}>
       <img src={src} alt="" />
@@ -44,7 +110,7 @@ function SupplyEditor({
   item,
   api,
   go,
-}: { item: Supply | undefined } & Pick<Controls, "api" | "go">) {
+}: { item: SupplyWithIcon | undefined } & Pick<Controls, "api" | "go">) {
   const [draft, setDraft] = useState(() => ({
     name: item?.name ?? "",
     packaging: item ? packaging(item.packaging) : "",
@@ -52,7 +118,9 @@ function SupplyEditor({
     min: String(item?.minQuantity ?? 1),
     max: String(item?.maxQuantity ?? 3),
     active: item?.active ?? true,
+    icon: item?.icon ?? "",
   }));
+
   function bind(key: Exclude<keyof typeof draft, "active">) {
     return {
       value: draft[key],
@@ -60,14 +128,16 @@ function SupplyEditor({
         setDraft({ ...draft, [key]: e.currentTarget.value }),
     };
   }
-  const minQuantity = Number(draft.min),
-    maxQuantity = Number(draft.max);
+
+  const minQuantity = Number(draft.min);
+  const maxQuantity = Number(draft.max);
   const valid =
     Number.isInteger(minQuantity) &&
     Number.isInteger(maxQuantity) &&
     minQuantity > 0 &&
     maxQuantity >= minQuantity &&
     maxQuantity <= 999;
+
   const value = {
     id: item?.id,
     name: draft.name.trim(),
@@ -79,7 +149,9 @@ function SupplyEditor({
     minQuantity,
     maxQuantity,
     active: draft.active,
+    ...(draft.icon ? { icon: draft.icon } : {}),
   };
+
   const unit = packageUnit(value);
   const previewCount = Math.min(Math.max(2, minQuantity), maxQuantity);
   const quantity = quantityLabel({
@@ -88,6 +160,7 @@ function SupplyEditor({
     unidadeMedida: unit,
   });
   const cancel = () => go(item ? { section: "supplies", id: item.id } : { section: "supplies" });
+
   async function save() {
     if (!valid)
       throw new Error(
@@ -97,9 +170,10 @@ function SupplyEditor({
           "Verifica los límites por pedido.",
         ),
       );
-    const saved = await api.saveSupply(value);
+    const saved = await api.saveSupply(value as Supply);
     go({ section: "supplies", view: "saved", id: saved.id });
   }
+
   return (
     <div className="ws-columns">
       <Editor
@@ -127,7 +201,45 @@ function SupplyEditor({
           maxLength={100}
           icon={Package}
         />
-        <div className="ws-pair">
+
+        <div className="mt-4">
+          <label className="mb-2 block text-sm font-medium">
+            {t("Supply icon (SVG)", "Ícone do insumo (SVG)", "Ícono del insumo (SVG)")}
+          </label>
+          <div
+            className="grid grid-cols-4 gap-2 sm:grid-cols-8"
+            role="radiogroup"
+            aria-label={t(
+              "Choose supply icon",
+              "Escolha o ícone do insumo",
+              "Elige el ícono del insumo",
+            )}
+          >
+            {SUPPLY_ICON_OPTIONS.map((option) => {
+              const selected = draft.icon === option.value;
+              const previewSrc = option.src || supplyImage(draft.name);
+              return (
+                <button
+                  key={option.value || "auto"}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setDraft({ ...draft, icon: option.value })}
+                  className={`flex flex-col items-center justify-center gap-1 rounded-lg border p-2 text-center text-xs transition ${
+                    selected
+                      ? "border-primary bg-primary/10 ring-2 ring-primary/30"
+                      : "border-border bg-background hover:bg-muted/60"
+                  }`}
+                >
+                  <img src={previewSrc} alt="" className="h-9 w-9 object-contain" />
+                  <span className="truncate w-full">{option.label()}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="ws-pair mt-4">
           <Field
             label={packageLabel()}
             {...bind("packaging")}
@@ -197,7 +309,7 @@ function SupplyEditor({
             "Así aparece al hacer un pedido",
           )}
         />
-        <Illustration name={draft.name} large />
+        <Illustration name={draft.name} icon={draft.icon} large />
         <div className="cw-between mt-7">
           <h2>{supplyName(value.name) || t("Supply", "Insumo", "Insumo")}</h2>
           <Availability active={draft.active} />
@@ -225,10 +337,10 @@ function SupplySaved({
   data,
   session,
   go,
-}: { item: Supply } & Pick<Controls, "go" | "data" | "session">) {
+}: { item: SupplyWithIcon } & Pick<Controls, "go" | "data" | "session">) {
   const available = [item, ...data.supplies.filter((s) => s.id !== item.id)].filter(
     (s) => s.active,
-  );
+  ) as SupplyWithIcon[];
   return (
     <>
       <Success
@@ -255,7 +367,7 @@ function SupplySaved({
             subtitle={session.rede}
           />
           <div className="ws-person mb-5">
-            <Illustration name={item.name} />
+            <Illustration name={item.name} icon={item.icon} />
             <div>
               <h2>{supplyName(item.name)}</h2>
               <small>{packaging(packageUnit(item))}</small>
@@ -298,7 +410,7 @@ function SupplySaved({
               key={s.id}
               title={supplyName(s.name)}
               copy={packaging(packageUnit(s))}
-              visual={<Illustration name={s.name} />}
+              visual={<Illustration name={s.name} icon={s.icon} />}
               onClick={() => go({ section: "supplies", view: "edit", id: s.id })}
             />
           ))}
@@ -318,8 +430,14 @@ function SupplySaved({
 }
 
 export function Supplies({ page, api, session, data, go }: Controls) {
-  const supplies = data.supplies;
-  const item = supplies.find((s) => s.id === page.id) ?? supplies[0];
+  const supplies = data.supplies as SupplyWithIcon[];
+  const [search, setSearch] = useState("");
+  const filteredSupplies = useMemo(
+    () => supplies.filter((s) => matchesSupply(s, search)),
+    [supplies, search],
+  );
+  const listItem = filteredSupplies.find((s) => s.id === page.id) ?? filteredSupplies[0];
+  const item = supplies.find((s) => s.id === page.id) ?? listItem;
   if (page.view === "edit" || page.view === "new")
     return (
       <SupplyEditor
@@ -331,7 +449,7 @@ export function Supplies({ page, api, session, data, go }: Controls) {
     );
   if (page.view === "saved" && item)
     return <SupplySaved item={item} session={session} data={data} go={go} />;
-  const edit = (supply: Supply) => go({ section: "supplies", view: "edit", id: supply.id });
+  const edit = (supply: SupplyWithIcon) => go({ section: "supplies", view: "edit", id: supply.id });
   return (
     <>
       <Banner
@@ -345,6 +463,33 @@ export function Supplies({ page, api, session, data, go }: Controls) {
         add={() => go({ section: "supplies", view: "new" })}
         icon={Boxes}
       />
+      <div className="mb-4">
+        <div className="relative flex items-center">
+          <Search size={18} className="pointer-events-none absolute left-3 text-muted-foreground" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.currentTarget.value)}
+            placeholder={t(
+              "Search by supply name",
+              "Buscar por nome do insumo",
+              "Buscar por nombre del insumo",
+            )}
+            aria-label={t("Search supplies", "Buscar insumos", "Buscar insumos")}
+            className="w-full rounded-lg border bg-background py-2.5 pr-10 pl-10 text-sm outline-none focus:ring-2 focus:ring-ring"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label={t("Clear search", "Limpar busca", "Limpiar búsqueda")}
+              className="absolute right-3 text-muted-foreground hover:text-foreground"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+      </div>
       <div className="ws-columns">
         <Ledger
           title={t("Dispatch supplies", "Insumos da central", "Insumos de la central")}
@@ -353,45 +498,51 @@ export function Supplies({ page, api, session, data, go }: Controls) {
             packageLabel(),
             t("In the cart", "No carrinho", "En el carrito"),
           ]}
-          empty={!item}
+          empty={!listItem}
           footer={
             <>
               <Smartphone size={17} />
-              {t(
-                "Shared catalog for all carts",
-                "Catálogo compartilhado com os carrinhos",
-                "Catálogo compartido con los carritos",
-              )}
+              {search.trim()
+                ? t(
+                    `${filteredSupplies.length} of ${supplies.length} supplies`,
+                    `${filteredSupplies.length} de ${supplies.length} insumos`,
+                    `${filteredSupplies.length} de ${supplies.length} insumos`,
+                  )
+                : t(
+                    "Shared catalog for all carts",
+                    "Catálogo compartilhado com os carrinhos",
+                    "Catálogo compartido con los carritos",
+                  )}
             </>
           }
         >
-          {supplies.map((s) => (
+          {filteredSupplies.map((s) => (
             <LedgerRow
               key={s.id}
               title={supplyName(s.name)}
-              visual={<Illustration name={s.name} />}
+              visual={<Illustration name={s.name} icon={s.icon} />}
               secondary={packaging(packageUnit(s))}
               status={<Availability active={s.active} />}
-              selected={item?.id === s.id}
+              selected={listItem?.id === s.id}
               select={() => edit(s)}
             />
           ))}
         </Ledger>
-        {item && (
+        {listItem && (
           <aside className="cw-card ws-panel ws-preview">
             <h3 className="mb-7">
               {t("Operator view", "No aplicativo do operador", "En la aplicación del operador")}
             </h3>
-            <Illustration name={item.name} large />
+            <Illustration name={listItem.name} icon={listItem.icon} large />
             <div className="cw-between my-6">
-              <h2>{supplyName(item.name)}</h2>
-              <Availability active={item.active} />
+              <h2>{supplyName(listItem.name)}</h2>
+              <Availability active={listItem.active} />
             </div>
-            <Info name={packageLabel()}>{packaging(packageUnit(item))}</Info>
+            <Info name={packageLabel()}>{packaging(packageUnit(listItem))}</Info>
             <Info name={perOrder()}>
-              {item.minQuantity}–{item.maxQuantity} × {item.content}
+              {listItem.minQuantity}–{listItem.maxQuantity} × {listItem.content}
             </Info>
-            <button className="cw-button cw-primary ws-bottom" onClick={() => edit(item)}>
+            <button className="cw-button cw-primary ws-bottom" onClick={() => edit(listItem)}>
               <Pencil size={19} />
               {t("Edit supply", "Editar insumo", "Editar insumo")}
             </button>

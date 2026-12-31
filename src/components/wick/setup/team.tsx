@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   KeyRound,
   LockKeyhole,
   PackagePlus,
   Pencil,
+  Search,
   ShieldCheck,
   Store,
   UserRound,
   Users,
+  X,
 } from "lucide-react";
 import type { AccessCode, Cart, Member } from "@/hooks/use-setup";
 import { t } from "@/lib/i18n";
@@ -18,6 +20,36 @@ import { CodeReceipt } from "./access-code";
 import { MemberForm, Permissions } from "./member-form";
 import { cartTitle, roleLabel, streetAddress, type Controls } from "./model";
 import { Badge, Banner, Info, Ledger, LedgerRow, Note, PanelTitle, Row } from "./shared";
+
+function normalizeSearch(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9@._-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function matchesMember(member: Member, carts: Cart[], query: string) {
+  const normalizedQuery = normalizeSearch(query);
+  if (!normalizedQuery) return true;
+
+  const tokens = normalizedQuery.split(" ").filter(Boolean);
+  const assignedCarts = carts
+    .filter((c) => member.locationIds.includes(c.id))
+    .map(cartTitle)
+    .join(" ");
+
+  const haystack = normalizeSearch(
+    [member.fullName, member.email, roleLabel(member.role), member.role, assignedCarts]
+      .filter(Boolean)
+      .join(" "),
+  );
+  const compactHaystack = haystack.replace(/\s+/g, "");
+
+  return tokens.every((token) => haystack.includes(token) || compactHaystack.includes(token));
+}
 
 function MemberBadge({ status }: { status: Member["status"] }) {
   const labels = {
@@ -201,6 +233,7 @@ type IssueResult = { member: Member; code?: AccessCode; error?: string };
 export function Team(props: Controls) {
   const { session, page, go, data, api } = props;
   const [issued, setIssued] = useState<IssueResult>();
+  const [search, setSearch] = useState("");
   const lock = useRef(false);
   const current = useRef<typeof page | null>(page);
   useEffect(() => {
@@ -211,6 +244,14 @@ export function Team(props: Controls) {
     };
   }, [page]);
   const { members, carts } = data;
+  const filteredMembers = useMemo(
+    () => members.filter((m) => matchesMember(m, carts, search)),
+    [members, carts, search],
+  );
+  const listPerson =
+    filteredMembers.find((m) => m.id === page.id) ??
+    filteredMembers.find((m) => m.role === "operator") ??
+    filteredMembers[0];
   const person =
     members.find((m) => m.id === page.id) ??
     members.find((m) => m.role === "operator") ??
@@ -304,6 +345,37 @@ export function Team(props: Controls) {
         add={() => go({ section: "team", view: "new" })}
         icon={Users}
       />
+      <div className="mb-4">
+        <div className="relative flex items-center">
+          <Search size={18} className="pointer-events-none absolute left-3 text-muted-foreground" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.currentTarget.value)}
+            placeholder={t(
+              "Search by person name",
+              "Buscar pelo nome da pessoa",
+              "Buscar por nombre de la persona",
+            )}
+            aria-label={t(
+              "Search team members",
+              "Buscar pessoas da equipe",
+              "Buscar personas del equipo",
+            )}
+            className="w-full rounded-lg border bg-background py-2.5 pr-10 pl-10 text-sm outline-none focus:ring-2 focus:ring-ring"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label={t("Clear search", "Limpar busca", "Limpiar búsqueda")}
+              className="absolute right-3 text-muted-foreground hover:text-foreground"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+      </div>
       <div className="ws-columns">
         <Ledger
           title={session.rede + " · " + t("Team", "Equipe", "Equipo")}
@@ -312,19 +384,25 @@ export function Team(props: Controls) {
             t("Assignment", "Vínculo", "Asignación"),
             t("Access", "Acesso", "Acceso"),
           ]}
-          empty={!person}
+          empty={!listPerson}
           footer={
             <>
               <ShieldCheck size={17} />
-              {t(
-                "Roles determine allowed actions.",
-                "O perfil define as ações permitidas.",
-                "El perfil define las acciones permitidas.",
-              )}
+              {search.trim()
+                ? t(
+                    `${filteredMembers.length} of ${members.length} members`,
+                    `${filteredMembers.length} de ${members.length} pessoas`,
+                    `${filteredMembers.length} de ${members.length} personas`,
+                  )
+                : t(
+                    "Roles determine allowed actions.",
+                    "O perfil define as ações permitidas.",
+                    "El perfil define las acciones permitidas.",
+                  )}
             </>
           }
         >
-          {members.map((m) => (
+          {filteredMembers.map((m) => (
             <LedgerRow
               key={m.id}
               title={m.fullName}
@@ -332,24 +410,24 @@ export function Team(props: Controls) {
               visual={<span className="cw-circle cw-yellow">{initials(m.fullName)}</span>}
               secondary={assignment(m, carts)}
               status={<MemberBadge status={m.status} />}
-              selected={person?.id === m.id}
+              selected={listPerson?.id === m.id}
               select={() => open(m)}
             />
           ))}
         </Ledger>
-        {person && (
+        {listPerson && (
           <aside className="cw-card ws-panel ws-preview">
             <div className="ws-person">
-              <span className="cw-circle ws-gold">{initials(person.fullName)}</span>
+              <span className="cw-circle ws-gold">{initials(listPerson.fullName)}</span>
               <div>
-                <h2>{person.fullName}</h2>
-                <small>{roleLabel(person.role)}</small>
+                <h2>{listPerson.fullName}</h2>
+                <small>{roleLabel(listPerson.role)}</small>
               </div>
-              <MemberBadge status={person.status} />
+              <MemberBadge status={listPerson.status} />
             </div>
             <hr />
-            <Permissions role={person.role} />
-            <button className="cw-button cw-primary ws-bottom" onClick={() => open(person)}>
+            <Permissions role={listPerson.role} />
+            <button className="cw-button cw-primary ws-bottom" onClick={() => open(listPerson)}>
               <UserRound size={19} />
               {t("View access", "Ver acesso", "Ver acceso")}
             </button>
