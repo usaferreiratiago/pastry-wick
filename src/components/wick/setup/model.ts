@@ -4,9 +4,11 @@ import { t } from "@/lib/i18n";
 import { supplyName } from "@/lib/reposicao/presentation";
 import type { Sessao } from "@/lib/sessao";
 
-export type SetupSection = "overview" | "carts" | "supplies" | "team";
+export type SetupSection = "overview" | "carts" | "supplies" | "team" | "supplier-members";
+
 export type PageView =
   "new" | "detail" | "edit" | "saved" | "code" | "members" | "member-new" | "member-edit";
+
 export type Page = {
   section: SetupSection;
   view?: PageView;
@@ -14,6 +16,7 @@ export type Page = {
   cartId?: string;
   supplierId?: string;
 };
+
 export type SetupProps = {
   session: Sessao;
   orders: Reposicao[];
@@ -22,6 +25,7 @@ export type SetupProps = {
   page: Page;
   go: (page: Page) => void;
 };
+
 export type Controls = SetupProps & {
   data: SetupData;
   api: ReturnType<typeof useSetup>;
@@ -43,6 +47,11 @@ export function sectionName(section: SetupSection) {
     carts: t("Carts", "Carrinhos", "Carritos"),
     supplies: t("Supplies", "Insumos", "Insumos"),
     team: t("Team and access", "Equipe e acessos", "Equipo y acceso"),
+    "supplier-members": t(
+      "Members Suppliers and access",
+      "Membros fornecedores e acessos",
+      "Miembros proveedores y accesos",
+    ),
   }[section];
 }
 
@@ -52,6 +61,11 @@ export function addLabel(section: SetupSection) {
     carts: t("New cart", "Novo carrinho", "Nuevo carrito"),
     supplies: t("New supply", "Novo insumo", "Nuevo insumo"),
     team: t("Create access", "Criar acesso", "Crear acceso"),
+    "supplier-members": t(
+      "New supplier contact",
+      "Novo contato do fornecedor",
+      "Nuevo contacto del proveedor",
+    ),
   }[section];
 }
 
@@ -60,11 +74,22 @@ export function pageTitle(page: Page, data: SetupData | undefined) {
   if (page.view === "edit") {
     if (page.section === "carts") return t("Edit cart", "Editar carrinho", "Editar carrito");
     if (page.section === "supplies") return t("Edit supply", "Editar insumo", "Editar insumo");
+    if (page.section === "supplier-members") {
+      return t(
+        "Edit supplier contact",
+        "Editar contato do fornecedor",
+        "Editar contacto del proveedor",
+      );
+    }
     return t("Edit access", "Editar acesso", "Editar acceso");
   }
   if (page.view === "code") return t("Access code", "Código de acesso", "Código de acceso");
   if (page.view === "members") {
-    return t("Supplier team", "Equipe do fornecedor", "Equipo del proveedor");
+    return t(
+      "Members Suppliers and access",
+      "Membros fornecedores e acessos",
+      "Miembros proveedores y accesos",
+    );
   }
   if (page.view === "member-new") {
     return t("New supplier contact", "Novo contato do fornecedor", "Nuevo contacto del proveedor");
