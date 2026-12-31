@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   ArrowLeft,
   ChevronRight,
+  ExternalLink,
   Hash,
   Inbox,
   MapPin,
@@ -33,7 +34,15 @@ import {
   Success,
   Toggle,
 } from "./shared";
-import { cartTitle, districtAddress, streetAddress, type Controls } from "./model";
+import {
+  cartTitle,
+  districtAddress,
+  fullAddress,
+  googleMapsEmbedUrl,
+  googleMapsUrl,
+  streetAddress,
+  type Controls,
+} from "./model";
 
 const ADDRESS_ALIASES: Array<[RegExp, string]> = [
   [/\bav\.?\b/g, "avenida"],
@@ -43,11 +52,69 @@ const ADDRESS_ALIASES: Array<[RegExp, string]> = [
   [/\brod\.?\b/g, "rodovia"],
 ];
 
+const BRAZIL_UFS = new Set([
+  "AC",
+  "AL",
+  "AP",
+  "AM",
+  "BA",
+  "CE",
+  "DF",
+  "ES",
+  "GO",
+  "MA",
+  "MT",
+  "MS",
+  "MG",
+  "PA",
+  "PB",
+  "PR",
+  "PE",
+  "PI",
+  "RJ",
+  "RN",
+  "RS",
+  "RO",
+  "RR",
+  "SC",
+  "SP",
+  "SE",
+  "TO",
+]);
+
 function stripAccents(value: string) {
   return value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
+}
+
+function extractCartState(cart: Cart): string {
+  const rawRecord = cart as Cart & { state?: unknown; uf?: unknown };
+  const explicit =
+    typeof rawRecord.state === "string"
+      ? rawRecord.state.trim()
+      : typeof rawRecord.uf === "string"
+        ? rawRecord.uf.trim()
+        : "";
+
+  const source = explicit || cart.city.trim();
+  if (!source) return "";
+
+  const ufMatch = /(?:^|[\s,/\-–—(])([A-Za-z]{2})(?:$|[\s,/\-–—)])/.exec(source);
+  if (ufMatch?.[1]) {
+    const candidate = ufMatch[1].toUpperCase();
+    if (BRAZIL_UFS.has(candidate)) return candidate;
+  }
+
+  const parts = source.split(/\s*(?:[-–—/,]|\bstate\b|\bestado\b)\s*/i).filter(Boolean);
+  if (parts.length > 1) {
+    const tail = parts[parts.length - 1]?.trim() ?? "";
+    if (/^[A-Za-z]{2}$/.test(tail)) return tail.toUpperCase();
+    if (tail) return tail;
+  }
+
+  return explicit ? explicit.toUpperCase() : "";
 }
 
 function normalize(value: string) {
@@ -100,6 +167,7 @@ function matchesCart(cart: Cart, cartOrders: Reposicao[], query: string) {
     cartTitle(cart),
     streetAddress(cart),
     districtAddress(cart),
+    extractCartState(cart),
     ...cartOrders.flatMap((order) => [
       order.id,
       orderNumber(order),
@@ -144,11 +212,71 @@ function Active({ cart }: { cart: Cart }) {
   );
 }
 
+function GoogleMapPreview({
+  cart,
+}: {
+  cart: Pick<Cart, "code" | "name" | "street" | "number" | "district" | "city">;
+}) {
+  const embedUrl = googleMapsEmbedUrl(cart);
+  const externalUrl = googleMapsUrl(cart);
+  const address = fullAddress(cart);
+
+  if (!embedUrl || !externalUrl) {
+    return (
+      <div className="ws-map">
+        <span className="cw-circle ws-gold">
+          <Store size={18} />
+        </span>
+        <strong>{cartTitle(cart)}</strong>
+        <small>
+          {t(
+            "Add an address to preview on Google Maps.",
+            "Informe um endereço para visualizar no Google Maps.",
+            "Agrega una dirección para verla en Google Maps.",
+          )}
+        </small>
+      </div>
+    );
+  }
+
+  return (
+    <div className="overflow-hidden rounded-2xl border bg-muted/30">
+      <div className="relative aspect-video w-full bg-muted">
+        <iframe
+          title={`${t("Map of", "Mapa de", "Mapa de")} ${cartTitle(cart) || address}`}
+          src={embedUrl}
+          className="h-full w-full border-0"
+          loading="lazy"
+          referrerPolicy="no-referrer-when-downgrade"
+          allowFullScreen
+        />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs">
+        <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+          <MapPin size={14} className="shrink-0" />
+          <span className="truncate">{address}</span>
+        </span>
+        <a
+          href={externalUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex shrink-0 items-center gap-1 font-semibold text-primary hover:underline"
+        >
+          {t("Open in Google Maps", "Abrir no Google Maps", "Abrir en Google Maps")}
+          <ExternalLink size={13} />
+        </a>
+      </div>
+    </div>
+  );
+}
+
 const labelCode = () => t("Cart number", "Número do carrinho", "Número del carrito");
 const labelName = () => t("Location name", "Nome do ponto", "Nombre del punto");
 const labelReference = () => t("Delivery landmark", "Ponto de referência", "Punto de referencia");
 const delivery = () => t("Delivery address", "Endereço de entrega", "Dirección de entrega");
 const listLabel = () => t("Back to carts", "Voltar aos carrinhos", "Volver a carritos");
+const unspecifiedStateLabel = () =>
+  t("Unspecified state", "Estado não informado", "Estado no especificado");
 
 function CartEditor({
   selected,
@@ -295,6 +423,11 @@ function CartEditor({
           />
           {cart.reference && <small>{cart.reference}</small>}
         </div>
+        {fullAddress(cart) && (
+          <div className="mt-4">
+            <GoogleMapPreview cart={cart} />
+          </div>
+        )}
         <h3 className="mt-10 mb-3">
           {t("Before the first order", "Para começar a pedir", "Antes del primer pedido")}
         </h3>
@@ -367,6 +500,9 @@ function CartSaved({ cart, session, go }: { cart: Cart } & Pick<Controls, "sessi
               title={streetAddress(cart)}
               copy={districtAddress(cart)}
             />
+          </div>
+          <div className="my-5">
+            <GoogleMapPreview cart={cart} />
           </div>
           <Info name={labelCode()}>{cart.code}</Info>
           <Info name={labelName()}>{cart.name}</Info>
@@ -459,6 +595,7 @@ function Latest({
 export function Carts({ data, session, orders, page, go, api, openOrder }: Controls) {
   const { carts, members } = data;
   const [search, setSearch] = useState("");
+  const [selectedState, setSelectedState] = useState<string>("ALL");
 
   function belongsTo(r: Reposicao, c: Cart) {
     return r.locationId ? r.locationId === c.id : shortName(r.local) === cartTitle(c);
@@ -475,10 +612,48 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
     return map;
   }, [carts, orders]);
 
+  const stateCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const c of carts) {
+      const state = extractCartState(c) || "__UNSPECIFIED__";
+      counts.set(state, (counts.get(state) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).sort(([a], [b]) => {
+      if (a === "__UNSPECIFIED__") return 1;
+      if (b === "__UNSPECIFIED__") return -1;
+      return a.localeCompare(b);
+    });
+  }, [carts]);
+
+  const activeStateFilter =
+    selectedState === "ALL" || stateCounts.some(([code]) => code === selectedState)
+      ? selectedState
+      : "ALL";
+
+  const stateFilteredCarts = useMemo(() => {
+    if (activeStateFilter === "ALL") return carts;
+    return carts.filter((c) => (extractCartState(c) || "__UNSPECIFIED__") === activeStateFilter);
+  }, [carts, activeStateFilter]);
+
   const filteredCarts = useMemo(
-    () => carts.filter((c) => matchesCart(c, ordersByCartId.get(c.id) ?? [], search)),
-    [carts, ordersByCartId, search],
+    () => stateFilteredCarts.filter((c) => matchesCart(c, ordersByCartId.get(c.id) ?? [], search)),
+    [stateFilteredCarts, ordersByCartId, search],
   );
+
+  const groupedCarts = useMemo(() => {
+    const groups = new Map<string, Cart[]>();
+    for (const c of filteredCarts) {
+      const key = extractCartState(c) || "__UNSPECIFIED__";
+      const list = groups.get(key) ?? [];
+      list.push(c);
+      groups.set(key, list);
+    }
+    return Array.from(groups.entries()).sort(([a], [b]) => {
+      if (a === "__UNSPECIFIED__") return 1;
+      if (b === "__UNSPECIFIED__") return -1;
+      return a.localeCompare(b);
+    });
+  }, [filteredCarts]);
 
   const listCart = filteredCarts.find((c) => c.id === page.id) ?? filteredCarts[0];
   const cart = carts.find((c) => c.id === page.id) ?? listCart;
@@ -556,13 +731,7 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
           >
             <Active cart={activeCart} />
           </PanelTitle>
-          <div className="ws-map">
-            <span className="cw-circle ws-gold">
-              <Store size={18} />
-            </span>
-            <strong>{cartTitle(activeCart)}</strong>
-            <small>{t("Illustration", "Ilustração", "Ilustración")}</small>
-          </div>
+          <GoogleMapPreview cart={activeCart} />
           <h2 className="mt-7">{streetAddress(activeCart)}</h2>
           <small>{districtAddress(activeCart)}</small>
           {activeCart.reference && (
@@ -621,7 +790,7 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
         section="carts"
         add={() => go({ section: "carts", view: "new" })}
       />
-      <div className="mb-4">
+      <div className="mb-4 flex flex-col gap-3">
         <div className="relative flex items-center">
           <Search size={18} className="pointer-events-none absolute left-3 text-muted-foreground" />
           <input
@@ -647,10 +816,59 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
             </button>
           )}
         </div>
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label={t(
+            "Filter carts by state",
+            "Filtrar carrinhos por estado",
+            "Filtrar carritos por estado",
+          )}
+        >
+          <button
+            type="button"
+            aria-pressed={activeStateFilter === "ALL"}
+            onClick={() => setSelectedState("ALL")}
+            className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+              activeStateFilter === "ALL"
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-background text-foreground hover:bg-muted/60"
+            }`}
+          >
+            {t("All states", "Todos os estados", "Todos los estados")} ({carts.length})
+          </button>
+          {stateCounts.map(([code, count]) => {
+            const label = code === "__UNSPECIFIED__" ? unspecifiedStateLabel() : code;
+            const selected = activeStateFilter === code;
+            return (
+              <button
+                key={code}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setSelectedState(code)}
+                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                  selected
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-background text-foreground hover:bg-muted/60"
+                }`}
+              >
+                {label} ({count})
+              </button>
+            );
+          })}
+        </div>
       </div>
       <div className="ws-columns">
         <Ledger
-          title={t("Organization carts", "Carrinhos da rede", "Carritos de la red")}
+          title={
+            activeStateFilter === "ALL"
+              ? t("Organization carts", "Carrinhos da rede", "Carritos de la red")
+              : `${t("Carts in", "Carrinhos em", "Carritos en")} ${
+                  activeStateFilter === "__UNSPECIFIED__"
+                    ? unspecifiedStateLabel()
+                    : activeStateFilter
+                }`
+          }
           labels={[
             t("Location and address", "Ponto e endereço", "Punto y dirección"),
             t("Latest order", "Último pedido", "Último pedido"),
@@ -659,7 +877,7 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
           footer={
             <>
               <MapPin size={17} />
-              {search.trim()
+              {search.trim() || activeStateFilter !== "ALL"
                 ? t(
                     `${filteredCarts.length} of ${carts.length} carts`,
                     `${filteredCarts.length} de ${carts.length} carrinhos`,
@@ -670,34 +888,49 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
           }
           empty={!listCart}
         >
-          {filteredCarts.map((c) => {
-            const last = latest(c);
+          {groupedCarts.map(([stateKey, groupCarts]) => {
+            const groupLabel = stateKey === "__UNSPECIFIED__" ? unspecifiedStateLabel() : stateKey;
             return (
-              <LedgerRow
-                key={c.id}
-                selected={c.id === listCart?.id}
-                visual={
-                  <span className="cw-circle">
-                    <Store size={19} />
-                  </span>
-                }
-                title={cartTitle(c)}
-                copy={streetAddress(c)}
-                secondary={
-                  last ? (
-                    <>
-                      <strong>{orderNumber(last)}</strong>
-                      <small>{dateTime(last.criadaEm)}</small>
-                    </>
-                  ) : (
-                    "—"
-                  )
-                }
-                status={
-                  !c.active || !last ? <Active cart={c} /> : <StatusBadge status={last.status} />
-                }
-                select={() => go({ section: "carts", id: c.id, view: "detail" })}
-              />
+              <div key={stateKey} className="mb-3 last:mb-0">
+                <div className="flex items-center justify-between border-b px-3 py-2 text-xs font-bold tracking-wider text-muted-foreground uppercase">
+                  <span>{groupLabel}</span>
+                  <span>{groupCarts.length}</span>
+                </div>
+                {groupCarts.map((c) => {
+                  const last = latest(c);
+                  return (
+                    <LedgerRow
+                      key={c.id}
+                      selected={c.id === listCart?.id}
+                      visual={
+                        <span className="cw-circle">
+                          <Store size={19} />
+                        </span>
+                      }
+                      title={cartTitle(c)}
+                      copy={streetAddress(c)}
+                      secondary={
+                        last ? (
+                          <>
+                            <strong>{orderNumber(last)}</strong>
+                            <small>{dateTime(last.criadaEm)}</small>
+                          </>
+                        ) : (
+                          "—"
+                        )
+                      }
+                      status={
+                        !c.active || !last ? (
+                          <Active cart={c} />
+                        ) : (
+                          <StatusBadge status={last.status} />
+                        )
+                      }
+                      select={() => go({ section: "carts", id: c.id, view: "detail" })}
+                    />
+                  );
+                })}
+              </div>
             );
           })}
         </Ledger>
@@ -723,6 +956,9 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
               title={streetAddress(activeCart)}
               copy={districtAddress(activeCart)}
             />
+            <div className="my-4">
+              <GoogleMapPreview cart={activeCart} />
+            </div>
             {operatorList}
             <hr />
             <Latest order={order} openOrder={openOrder} />

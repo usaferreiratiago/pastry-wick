@@ -70,12 +70,31 @@ export function pageTitle(page: Page, data: SetupData | undefined) {
 export function cartTitle({ name, code }: Pick<Cart, "name" | "code">) {
   return [code, name].filter(Boolean).join(" · ");
 }
+
 export const streetAddress = (cart: Pick<Cart, "street" | "number">) =>
   [cart.street, cart.number].filter(Boolean).join(", ");
+
 export const districtAddress = (cart: Pick<Cart, "district" | "city">) =>
   [cart.district, cart.city].filter(Boolean).join(", ");
+
+export const fullAddress = (cart: Pick<Cart, "street" | "number" | "district" | "city">) =>
+  [streetAddress(cart), districtAddress(cart)].filter(Boolean).join(", ");
+
+export function googleMapsUrl(cart: Pick<Cart, "street" | "number" | "district" | "city">) {
+  const query = fullAddress(cart);
+  if (!query) return null;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
+export function googleMapsEmbedUrl(cart: Pick<Cart, "street" | "number" | "district" | "city">) {
+  const query = fullAddress(cart);
+  if (!query) return null;
+  return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&t=&z=16&ie=UTF8&iwloc=&output=embed`;
+}
+
 export const packageUnit = (s: Pick<Supply, "packaging" | "content">) =>
   [s.packaging, s.content].filter(Boolean).join(" de ");
+
 export function roleLabel(role: Member["role"]) {
   return {
     operator: t("Operator", "Operador", "Operador"),
