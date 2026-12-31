@@ -25,14 +25,14 @@ export default defineConfig({
 
   plugins: [
     tailwindcss(),
-    nitro({
-      preset: "vercel",
-      compatibilityDate: "2026-12-26",
-    }),
     tanstackStart({
       server: {
         entry: "server",
       },
+    }),
+    nitro({
+      preset: "vercel",
+      compatibilityDate: "2026-12-26",
     }),
     viteReact(),
   ],
