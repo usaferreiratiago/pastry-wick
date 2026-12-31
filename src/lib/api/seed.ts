@@ -7,6 +7,7 @@ export const INSUMOS_EXEMPLO: Insumo[] = [
   { id: "ins-massa", nome: "Massa de pastel", unidadeMedida: "rolo de 2 kg" },
   { id: "ins-cana", nome: "Cana", unidadeMedida: "Feixe de 5 kg" },
   { id: "ins-oleo", nome: "Óleo", unidadeMedida: "Garrafa de 900 ml" },
+  { id: "ins-coco", nome: "Coco", unidadeMedida: "unidade" },
 ];
 
 const MINUTO = 60_000;
