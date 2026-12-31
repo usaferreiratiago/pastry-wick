@@ -69,7 +69,12 @@ const PENDING_SUPPLIES = [
     label: () => t("Sugarcane", "Cana", "Caña de azúcar"),
   },
   { key: "oil", src: "/wick/oil.svg", label: () => t("Oil", "Óleo", "Aceite") },
-  { key: "coconut", src: "/wick/coconut.svg", label: () => t("Coconut", "Coco", "Coco") },
+  {
+    key: "coconut",
+    src: "/wick/coconut_2.svg",
+    fallbackSrc: "/wick/coconut.svg",
+    label: () => t("Coconut", "Coco", "Coco"),
+  },
 ] as const;
 
 function validateCatalog(review: Review, catalog: Insumo[]): ErrosNovaReposicao | null {
@@ -328,9 +333,16 @@ export function NovaReposicaoForm({
                     className="h-16 w-16 object-contain opacity-60"
                     onError={(e) => {
                       const img = e.currentTarget;
-                      if (img.dataset["fallbackApplied"]) return;
-                      img.dataset["fallbackApplied"] = "1";
-                      img.src = "/wick/box.svg";
+                      const step = Number(img.dataset["fallbackStep"] ?? "0");
+                      if (step === 0 && "fallbackSrc" in item && item.fallbackSrc) {
+                        img.dataset["fallbackStep"] = "1";
+                        img.src = item.fallbackSrc;
+                        return;
+                      }
+                      if (step < 2) {
+                        img.dataset["fallbackStep"] = "2";
+                        img.src = "/wick/box.svg";
+                      }
                     }}
                   />
                   <span className="mx-1 mt-3 text-[17px] leading-tight font-bold">
@@ -431,6 +443,7 @@ export function NovaReposicaoForm({
         title={t("Request supplies", "Pedir reposição", "Solicitar insumos")}
         onBack={initialSupplyId && onBack ? onBack : () => setRows([])}
       />
+      <Language />
       <ul className="mt-7.25 space-y-6">
         {rows.map((row, index) => {
           const supply = catalog.find((i) => i.id === row.insumoId);
