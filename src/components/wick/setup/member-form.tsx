@@ -6,6 +6,7 @@ import {
   KeyRound,
   LockKeyhole,
   Mail,
+  QrCode,
   Store,
   Trash2,
   UserRound,
@@ -27,7 +28,10 @@ import {
 } from "./model";
 import { Editor, Field, Note, PanelTitle, Row, Toggle } from "./shared";
 
-type MemberDraft = MemberInput & MemberExtraFields;
+type MemberDraft = MemberInput &
+  MemberExtraFields & {
+    pixKey?: string;
+  };
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
@@ -158,6 +162,7 @@ export function MemberForm({
           taxIdCountry: initialCountry,
           cpf: formatCpf(ext.cpf ?? ""),
           ssn: formatSsn(ext.ssn ?? ""),
+          pixKey: ext.pixKey ?? "",
           avatarUrl: ext.avatarUrl ?? "",
         }
       : {
@@ -169,6 +174,7 @@ export function MemberForm({
           taxIdCountry: "BR",
           cpf: "",
           ssn: "",
+          pixKey: "",
           avatarUrl: "",
         };
   });
@@ -273,6 +279,7 @@ export function MemberForm({
       taxIdCountry: isBrazil ? "BR" : "OTHER",
       cpf: isBrazil ? formatCpf(draft.cpf ?? "") : "",
       ssn: !isBrazil ? formatSsn(draft.ssn ?? "") : "",
+      pixKey: (draft.pixKey ?? "").trim(),
       avatarUrl: draft.avatarUrl ?? "",
     };
 
@@ -393,16 +400,30 @@ export function MemberForm({
         </label>
 
         {isBrazil ? (
-          <Field
-            icon={FileText}
-            label={t("CPF (required)", "CPF (obrigatório)", "CPF (obligatorio)")}
-            required
-            inputMode="numeric"
-            maxLength={14}
-            placeholder="000.000.000-00"
-            value={draft.cpf ?? ""}
-            onChange={(e) => setDraft({ ...draft, cpf: formatCpf(e.currentTarget.value) })}
-          />
+          <>
+            <Field
+              icon={FileText}
+              label={t("CPF (required)", "CPF (obrigatório)", "CPF (obligatorio)")}
+              required
+              inputMode="numeric"
+              maxLength={14}
+              placeholder="000.000.000-00"
+              value={draft.cpf ?? ""}
+              onChange={(e) => setDraft({ ...draft, cpf: formatCpf(e.currentTarget.value) })}
+            />
+            <Field
+              icon={QrCode}
+              label={t("PIX key", "Chave PIX", "Clave PIX")}
+              maxLength={140}
+              placeholder={t(
+                "CPF, email, phone or random key",
+                "CPF, e-mail, telefone ou chave aleatória",
+                "CPF, correo, teléfono o clave aleatoria",
+              )}
+              value={draft.pixKey ?? ""}
+              onChange={(e) => setDraft({ ...draft, pixKey: e.currentTarget.value })}
+            />
+          </>
         ) : (
           <Field
             icon={FileText}
@@ -512,6 +533,11 @@ export function MemberForm({
                 ? `${t("CPF", "CPF", "CPF")}: ${draft.cpf || "—"}`
                 : `${t("Social Security", "Social Security", "Social Security")}: ${draft.ssn || "—"}`}
             </small>
+            {isBrazil && draft.pixKey?.trim() && (
+              <small className="block truncate text-muted-foreground">
+                {`${t("PIX", "PIX", "PIX")}: ${draft.pixKey.trim()}`}
+              </small>
+            )}
           </div>
         </div>
         {operator && selected.length > 0 && (
