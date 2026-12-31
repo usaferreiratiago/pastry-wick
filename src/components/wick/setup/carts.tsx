@@ -43,11 +43,15 @@ const ADDRESS_ALIASES: Array<[RegExp, string]> = [
   [/\brod\.?\b/g, "rodovia"],
 ];
 
-function normalize(value: string) {
-  let out = value
+function stripAccents(value: string) {
+  return value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
+    .toLowerCase();
+}
+
+function normalize(value: string) {
+  let out = stripAccents(value)
     .replace(/#+/g, " ")
     .replace(/([a-z]+)\.([a-z0-9]+)/g, "$1 $2")
     .replace(/[.,/\\-]+/g, " ")
@@ -61,30 +65,50 @@ function normalize(value: string) {
   return out.replace(/\s+/g, " ").trim();
 }
 
+function compactAlnum(value: string) {
+  return stripAccents(value).replace(/[^a-z0-9]/g, "");
+}
+
 function matchesCart(cart: Cart, query: string) {
   const normalizedQuery = normalize(query);
   if (!normalizedQuery) return true;
 
-  const tokens = normalizedQuery.split(" ").filter(Boolean);
-  const haystack = normalize(
-    [
-      cart.code,
-      cart.name,
-      cartTitle(cart),
-      cart.street,
-      cart.number,
-      cart.district,
-      cart.city,
-      cart.reference,
-      streetAddress(cart),
-      districtAddress(cart),
-    ]
-      .filter(Boolean)
-      .join(" "),
-  );
+  const compactQuery = compactAlnum(query);
+  const codeFields = [cart.code, cart.id, cartTitle(cart)]
+    .filter((v): v is string => Boolean(v))
+    .map((v) => compactAlnum(v));
 
-  const compactHaystack = haystack.replace(/\s+/g, "");
-  return tokens.every((token) => haystack.includes(token) || compactHaystack.includes(token));
+  if (compactQuery && codeFields.some((field) => field.includes(compactQuery))) {
+    return true;
+  }
+
+  const tokens = normalizedQuery.split(" ").filter(Boolean);
+  const textFields = [
+    cart.code,
+    cart.id,
+    cart.name,
+    cartTitle(cart),
+    cart.street,
+    cart.number,
+    cart.district,
+    cart.city,
+    cart.reference,
+    streetAddress(cart),
+    districtAddress(cart),
+  ]
+    .filter((v): v is string => Boolean(v))
+    .map((v) => normalize(v));
+
+  const joinedText = textFields.join(" ");
+  const joinedCompact = compactAlnum(joinedText);
+
+  return tokens.every((token) => {
+    const tokenCompact = compactAlnum(token);
+    return (
+      joinedText.includes(token) ||
+      (tokenCompact.length > 0 && joinedCompact.includes(tokenCompact))
+    );
+  });
 }
 
 function Active({ cart }: { cart: Cart }) {
