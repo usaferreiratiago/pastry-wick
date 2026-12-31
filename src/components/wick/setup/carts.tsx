@@ -35,6 +35,36 @@ import {
 } from "./shared";
 import { cartTitle, districtAddress, streetAddress, type Controls } from "./model";
 
+function normalize(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function matchesCart(cart: Cart, query: string) {
+  const term = normalize(query);
+  if (!term) return true;
+  const haystack = normalize(
+    [
+      cart.code,
+      cart.name,
+      cartTitle(cart),
+      cart.street,
+      cart.number,
+      cart.district,
+      cart.city,
+      cart.reference,
+      streetAddress(cart),
+      districtAddress(cart),
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+  return haystack.includes(term);
+}
+
 function Active({ cart }: { cart: Cart }) {
   return (
     <Badge active={cart.active}>
@@ -355,18 +385,13 @@ function Latest({
   );
 }
 
-function normalizeSearch(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .trim();
-}
-
 export function Carts({ data, session, orders, page, go, api, openOrder }: Controls) {
   const { carts, members } = data;
-  const [query, setQuery] = useState("");
-  const cart = carts.find((c) => c.id === page.id) ?? carts[0];
+  const [search, setSearch] = useState("");
+  const filteredCarts = carts.filter((c) => matchesCart(c, search));
+  const listCart = filteredCarts.find((c) => c.id === page.id) ?? filteredCarts[0];
+  const cart = carts.find((c) => c.id === page.id) ?? listCart;
+
   function belongsTo(r: Reposicao, c: Cart) {
     return r.locationId ? r.locationId === c.id : shortName(r.local) === cartTitle(c);
   }
@@ -392,12 +417,13 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
       />
     );
   if (page.view === "saved" && cart) return <CartSaved cart={cart} session={session} go={go} />;
-  const order = cart && latest(cart);
-  const operators = cart
-    ? members.filter((m) => m.locationIds.includes(cart.id) && m.status !== "SUSPENDED")
+  const activeCart = page.view === "detail" ? cart : listCart;
+  const order = activeCart && latest(activeCart);
+  const operators = activeCart
+    ? members.filter((m) => m.locationIds.includes(activeCart.id) && m.status !== "SUSPENDED")
     : [];
   const back = () => go({ section: "carts" });
-  const operatorList = cart && (
+  const operatorList = activeCart && (
     <>
       {operators.map((member) => (
         <Row
@@ -408,7 +434,7 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
           onClick={() => go({ section: "team", view: "detail", id: member.id })}
         />
       ))}
-      {!operators.length && cart.active && (
+      {!operators.length && activeCart.active && (
         <Row
           visual={
             <span className="cw-circle cw-yellow">
@@ -416,10 +442,10 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
             </span>
           }
           title={t("Assign an operator", "Vincular operador", "Asignar operador")}
-          onClick={() => go({ section: "team", view: "new", cartId: cart.id })}
+          onClick={() => go({ section: "team", view: "new", cartId: activeCart.id })}
         />
       )}
-      {!operators.length && !cart.active && (
+      {!operators.length && !activeCart.active && (
         <small>
           {t(
             "Activate this cart to assign an operator.",
@@ -430,7 +456,7 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
       )}
     </>
   );
-  if (page.view === "detail" && cart)
+  if (page.view === "detail" && activeCart)
     return (
       <div className="ws-columns">
         <section className="cw-card ws-panel">
@@ -439,23 +465,23 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
             subtitle={session.rede}
             back={back}
           >
-            <Active cart={cart} />
+            <Active cart={activeCart} />
           </PanelTitle>
           <div className="ws-map">
             <span className="cw-circle ws-gold">
               <Store size={18} />
             </span>
-            <strong>{cartTitle(cart)}</strong>
+            <strong>{cartTitle(activeCart)}</strong>
             <small>{t("Illustration", "Ilustração", "Ilustración")}</small>
           </div>
-          <h2 className="mt-7">{streetAddress(cart)}</h2>
-          <small>{districtAddress(cart)}</small>
-          {cart.reference && (
+          <h2 className="mt-7">{streetAddress(activeCart)}</h2>
+          <small>{districtAddress(activeCart)}</small>
+          {activeCart.reference && (
             <div className="my-7 border-t pt-6">
               <p className="mb-3 text-xs font-bold tracking-widest text-muted-foreground uppercase">
                 {labelReference()}
               </p>
-              {cart.reference}
+              {activeCart.reference}
             </div>
           )}
           <footer className="ws-actions">
@@ -465,7 +491,7 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
             </button>
             <button
               className="cw-button cw-primary"
-              onClick={() => go({ section: "carts", view: "edit", id: cart.id })}
+              onClick={() => go({ section: "carts", view: "edit", id: activeCart.id })}
             >
               <Pencil size={18} />
               {t("Edit cart", "Editar carrinho", "Editar carrito")}
@@ -497,20 +523,6 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
         </aside>
       </div>
     );
-
-  const normalizedQuery = normalizeSearch(query);
-  const filteredCarts = normalizedQuery
-    ? carts.filter((c) => {
-        const haystacks = [c.name, cartTitle(c), c.code].filter(Boolean);
-        return haystacks.some((value) => normalizeSearch(value).includes(normalizedQuery));
-      })
-    : carts;
-  const previewCart = filteredCarts.find((c) => c.id === cart?.id) ?? filteredCarts[0];
-  const previewOrder = previewCart && latest(previewCart);
-  const previewOperators = previewCart
-    ? members.filter((m) => m.locationIds.includes(previewCart.id) && m.status !== "SUSPENDED")
-    : [];
-
   return (
     <>
       <Banner
@@ -520,6 +532,33 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
         section="carts"
         add={() => go({ section: "carts", view: "new" })}
       />
+      <div className="mb-4">
+        <div className="relative flex items-center">
+          <Search size={18} className="pointer-events-none absolute left-3 text-muted-foreground" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.currentTarget.value)}
+            placeholder={t(
+              "Search by cart name, address or code",
+              "Buscar por nome do carrinho, endereço ou código",
+              "Buscar por nombre del carrito, dirección o código",
+            )}
+            aria-label={t("Search carts", "Buscar carrinhos", "Buscar carritos")}
+            className="w-full rounded-lg border bg-background py-2.5 pr-10 pl-10 text-sm outline-none focus:ring-2 focus:ring-ring"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label={t("Clear search", "Limpar busca", "Limpiar búsqueda")}
+              className="absolute right-3 text-muted-foreground hover:text-foreground"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+      </div>
       <div className="ws-columns">
         <Ledger
           title={t("Organization carts", "Carrinhos da rede", "Carritos de la red")}
@@ -531,46 +570,23 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
           footer={
             <>
               <MapPin size={17} />
-              {session.rede}
+              {search.trim()
+                ? t(
+                    `${filteredCarts.length} of ${carts.length} carts`,
+                    `${filteredCarts.length} de ${carts.length} carrinhos`,
+                    `${filteredCarts.length} de ${carts.length} carritos`,
+                  )
+                : session.rede}
             </>
           }
-          empty={!filteredCarts.length}
+          empty={!listCart}
         >
-          <div className="mb-4 flex items-center gap-2.5 rounded-xl border bg-background px-3.5 py-2.5">
-            <Search size={17} className="shrink-0 text-muted-foreground" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.currentTarget.value)}
-              placeholder={t(
-                "Search cart by name...",
-                "Buscar carrinho pelo nome...",
-                "Buscar carrito por nombre...",
-              )}
-              aria-label={t(
-                "Search cart by name",
-                "Buscar carrinho pelo nome",
-                "Buscar carrito por nombre",
-              )}
-              className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                aria-label={t("Clear search", "Limpar busca", "Limpiar búsqueda")}
-                className="text-muted-foreground transition-colors hover:text-foreground"
-              >
-                <X size={16} />
-              </button>
-            )}
-          </div>
           {filteredCarts.map((c) => {
             const last = latest(c);
             return (
               <LedgerRow
                 key={c.id}
-                selected={c.id === previewCart?.id}
+                selected={c.id === listCart?.id}
                 visual={
                   <span className="cw-circle">
                     <Store size={19} />
@@ -596,17 +612,17 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
             );
           })}
         </Ledger>
-        {previewCart && (
+        {activeCart && (
           <aside className="cw-card ws-panel ws-preview">
             <div className="ws-person">
               <span className="cw-circle ws-gold">
                 <Store size={22} />
               </span>
               <div>
-                <h2>{cartTitle(previewCart)}</h2>
+                <h2>{cartTitle(activeCart)}</h2>
                 <small>{session.rede}</small>
               </div>
-              <Active cart={previewCart} />
+              <Active cart={activeCart} />
             </div>
             <hr />
             <Row
@@ -615,43 +631,15 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
                   <MapPin size={19} />
                 </span>
               }
-              title={streetAddress(previewCart)}
-              copy={districtAddress(previewCart)}
+              title={streetAddress(activeCart)}
+              copy={districtAddress(activeCart)}
             />
-            {previewOperators.map((member) => (
-              <Row
-                key={member.id}
-                visual={<span className="cw-circle ws-gold">{initials(member.fullName)}</span>}
-                title={member.fullName}
-                copy={t("Cart operator", "Operador do carrinho", "Operador del carrito")}
-                onClick={() => go({ section: "team", view: "detail", id: member.id })}
-              />
-            ))}
-            {!previewOperators.length && previewCart.active && (
-              <Row
-                visual={
-                  <span className="cw-circle cw-yellow">
-                    <UserPlus size={18} />
-                  </span>
-                }
-                title={t("Assign an operator", "Vincular operador", "Asignar operador")}
-                onClick={() => go({ section: "team", view: "new", cartId: previewCart.id })}
-              />
-            )}
-            {!previewOperators.length && !previewCart.active && (
-              <small>
-                {t(
-                  "Activate this cart to assign an operator.",
-                  "Ative o carrinho para vincular um operador.",
-                  "Activa el carrito para asignar un operador.",
-                )}
-              </small>
-            )}
+            {operatorList}
             <hr />
-            <Latest order={previewOrder} openOrder={openOrder} />
+            <Latest order={order} openOrder={openOrder} />
             <button
               className="cw-button cw-primary ws-bottom"
-              onClick={() => go({ section: "carts", view: "detail", id: previewCart.id })}
+              onClick={() => go({ section: "carts", view: "detail", id: activeCart.id })}
             >
               <Store size={20} />
               {t("View cart", "Ver carrinho", "Ver carrito")}
