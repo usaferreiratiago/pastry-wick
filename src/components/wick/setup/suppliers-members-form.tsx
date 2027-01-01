@@ -23,28 +23,28 @@ export type SupplierContactStatus = "INVITED" | "ACTIVE" | "SUSPENDED";
 
 export type SupplierMember = {
   id: string;
-  supplierId?: string;
+  supplierId?: string | undefined;
   fullName: string;
   email: string;
   role: SupplierContactRole;
   status: SupplierContactStatus;
   locationIds: string[];
-  cpf?: string;
-  cnpj?: string;
-  phone?: string;
-  pixKey?: string;
-  notes?: string;
-  avatarUrl?: string;
+  cpf?: string | undefined;
+  cnpj?: string | undefined;
+  phone?: string | undefined;
+  pixKey?: string | undefined;
+  notes?: string | undefined;
+  avatarUrl?: string | undefined;
 };
 
 export type SupplierMemberInput = Omit<SupplierMember, "id"> & {
-  id?: string;
+  id?: string | undefined;
 };
 
-type SupplierOption = {
+export type SupplierOption = {
   id: string;
   name: string;
-  active?: boolean;
+  active?: boolean | undefined;
 };
 
 type SupplierMemberDraft = SupplierMemberInput;
@@ -278,10 +278,10 @@ export function SuppliersMembersForm({
   page,
 }: Pick<Controls, "data" | "api" | "go" | "page"> & {
   person: SupplierMember | undefined;
-  supplierId?: string;
-  suppliers?: SupplierOption[];
+  supplierId?: string | undefined;
+  suppliers?: SupplierOption[] | undefined;
   invite: (member: SupplierMember) => Promise<void>;
-  saveSupplierMember?: (payload: SupplierMemberInput) => Promise<SupplierMember>;
+  saveSupplierMember?: ((payload: SupplierMemberInput) => Promise<SupplierMember>) | undefined;
 }) {
   const locations = data.carts.filter((c) => c.active);
   const fileInputId = useId();
@@ -293,6 +293,7 @@ export function SuppliersMembersForm({
 
     return person
       ? {
+          id: person.id,
           supplierId: defaultSupplierId,
           fullName: person.fullName,
           email: person.email,
@@ -472,7 +473,7 @@ export function SuppliersMembersForm({
     }
 
     const payload: SupplierMemberInput = {
-      ...(person?.id ? { id: person.id } : {}),
+      id: person?.id ?? draft.id,
       supplierId: (draft.supplierId ?? "").trim(),
       fullName: draft.fullName.trim(),
       email: draft.email.trim(),
