@@ -33,11 +33,12 @@ const AUDIT_ACTIONS: readonly AuditAction[] = [
   "LOGOUT",
 ];
 
-type ExtendedAuditEntity = AuditEntity | "criminal-records";
+type ExtendedAuditEntity = AuditEntity | "criminal-records" | "cart-regulations";
 
 const AUDIT_ENTITIES: readonly ExtendedAuditEntity[] = [
   "overview",
   "carts",
+  "cart-regulations",
   "supplies",
   "team",
   "supplier-members",
@@ -67,6 +68,7 @@ function entityLabelName(entity: ExtendedAuditEntity): string {
   const map: Record<ExtendedAuditEntity, string> = {
     overview: t("Overview", "Visão geral", "Resumen"),
     carts: t("Carts", "Carrinhos", "Carritos"),
+    "cart-regulations": t("Cart compliance", "Regularização (MCP)", "Regularización (MCP)"),
     supplies: t("Supplies", "Insumos", "Insumos"),
     team: t("Team", "Equipe", "Equipo"),
     "supplier-members": t("Suppliers", "Fornecedores", "Proveedores"),
