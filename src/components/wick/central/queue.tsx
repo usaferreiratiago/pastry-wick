@@ -65,7 +65,7 @@ export type Filters = {
   priority: string;
 };
 
-export type ExtendedSetupSection = SetupSection | "audit" | "chat";
+export type ExtendedSetupSection = SetupSection;
 
 function stripAccents(value: string) {
   return value
@@ -189,7 +189,7 @@ export function Menu({
 }) {
   const actorRole: AccessRole =
     (session as unknown as { role?: AccessRole }).role ?? "administrator";
-  const canAudit = roleCapabilities(actorRole).audit;
+  const caps = roleCapabilities(actorRole);
 
   const locations = useMemo(
     () =>
@@ -215,6 +215,7 @@ export function Menu({
         </div>
         {session.canManageSetup && (
           <button
+            type="button"
             className="cw-open-setup"
             onClick={() => openSetup("overview")}
             aria-current={setup === "overview" ? "page" : undefined}
@@ -227,21 +228,32 @@ export function Menu({
       </div>
       <nav aria-label={t("Operations", "Operação", "Operación")}>
         <h2>{t("Operations", "Operação", "Operación")}</h2>
-        <button aria-current={!setup && !history ? "page" : undefined} onClick={openQueue}>
+        <button
+          type="button"
+          aria-current={!setup && !history ? "page" : undefined}
+          onClick={openQueue}
+        >
           <PackageOpen size={20} />
           {t("Replenishments", "Reposições", "Reposiciones")}
         </button>
-        <button aria-current={!setup && history ? "page" : undefined} onClick={openHistory}>
+        <button
+          type="button"
+          aria-current={!setup && history ? "page" : undefined}
+          onClick={openHistory}
+        >
           <History size={20} />
           {t("History", "Histórico", "Historial")}
         </button>
-        <button
-          aria-current={setup === "chat" ? "page" : undefined}
-          onClick={() => openSetup("chat" as SetupSection)}
-        >
-          <MessageSquare size={20} />
-          {t("Chat", "Chat", "Chat")}
-        </button>
+        {caps.chat && (
+          <button
+            type="button"
+            aria-current={setup === "chat" ? "page" : undefined}
+            onClick={() => openSetup("chat")}
+          >
+            <MessageSquare size={20} />
+            {sectionName("chat")}
+          </button>
+        )}
       </nav>
       {session.canManageSetup && (
         <nav aria-label={t("Management", "Cadastros", "Administración")} className="cw-management">
@@ -255,6 +267,7 @@ export function Menu({
             ] as const
           ).map(([name, Icon]) => (
             <button
+              type="button"
               key={name}
               aria-current={setup === name ? "page" : undefined}
               onClick={() => openSetup(name)}
@@ -263,13 +276,14 @@ export function Menu({
               {sectionName(name)}
             </button>
           ))}
-          {canAudit && (
+          {caps.audit && (
             <button
+              type="button"
               aria-current={setup === "audit" ? "page" : undefined}
-              onClick={() => openSetup("audit" as SetupSection)}
+              onClick={() => openSetup("audit")}
             >
               <ShieldAlert size={20} />
-              {t("Audit log", "Auditoria", "Auditoría")}
+              {sectionName("audit")}
             </button>
           )}
         </nav>
@@ -299,7 +313,7 @@ export function Menu({
             </select>
           </label>
           {close && (
-            <button className="cw-button" onClick={close}>
+            <button type="button" className="cw-button" onClick={close}>
               {t("View queue", "Ver fila", "Ver cola")}
               <ArrowRight size={18} />
             </button>
@@ -380,6 +394,7 @@ export function Metrics({
     >
       {counters().map(([status, name, Icon, color]) => (
         <button
+          type="button"
           key={status}
           className="cw-card"
           aria-pressed={stage === status}
@@ -430,6 +445,7 @@ export function Queue({
         </h2>
         {filtered ? (
           <button
+            type="button"
             className="cw-active-filter"
             onClick={() => {
               setSearch("");
@@ -440,7 +456,7 @@ export function Queue({
             {t("Clear filters", "Limpar filtros", "Quitar filtros")}
           </button>
         ) : (
-          <button onClick={() => filter({ priority: "urgente" })}>
+          <button type="button" onClick={() => filter({ priority: "urgente" })}>
             <ListFilter size={18} />
             {t("Urgent only", "Só urgentes", "Solo urgentes")}
           </button>
@@ -465,7 +481,7 @@ export function Queue({
       <ul>
         {filteredList.map((r) => (
           <li key={r.id}>
-            <button aria-pressed={selected === r.id} onClick={() => select(r)}>
+            <button type="button" aria-pressed={selected === r.id} onClick={() => select(r)}>
               <span className="cw-line">
                 <strong>{orderNumber(r)}</strong>
                 <time dateTime={r.criadaEm} title={dateTime(r.criadaEm)}>
@@ -516,7 +532,7 @@ export function DeliveryHistory({
             )}
           </p>
         </div>
-        <button className="cw-button" onClick={back}>
+        <button type="button" className="cw-button" onClick={back}>
           <Inbox size={20} />
           {t("Back to queue", "Voltar à fila", "Volver a la cola")}
         </button>
@@ -563,7 +579,7 @@ export function DeliveryHistory({
           <ol>
             {filteredList.map((r) => (
               <li key={r.id}>
-                <button onClick={() => open(r)}>
+                <button type="button" onClick={() => open(r)}>
                   <strong>{orderNumber(r)}</strong>
                   <strong>{cartLabel(r)}</strong>
                   <span>{summary(r)}</span>

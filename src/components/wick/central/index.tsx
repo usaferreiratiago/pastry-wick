@@ -75,6 +75,12 @@ export function Central({
     return () => window.clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (session.canManageSetup && !initialOrderId && initialSetup) {
+      setPage({ section: initialSetup });
+    }
+  }, [initialOrderId, initialSetup, session.canManageSetup]);
+
   const orders = ordenarFilaDaCentral(query.data ?? []);
   const activeOrders = orders.filter((r) => r.status !== "recebida" && r.status !== "cancelada");
   const delivered = orders.filter((r) => r.status === "recebida");
