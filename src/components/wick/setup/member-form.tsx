@@ -15,22 +15,26 @@ import { t } from "@/lib/i18n";
 import type { Member, MemberInput } from "@/hooks/use-setup";
 import { initials } from "../central/presentation";
 import {
+  ACCESS_ROLE_ORDER,
   cartTitle,
   formatCpf,
   formatSsn,
   isValidCpf,
   isValidSsn,
+  roleCapabilities,
   roleLabel,
   streetAddress,
+  type AccessRole,
   type Controls,
   type MemberExtraFields,
   type TaxIdCountry,
 } from "./model";
 import { Editor, Field, Note, PanelTitle, Row, Toggle } from "./shared";
 
-type MemberDraft = MemberInput &
+type MemberDraft = Omit<MemberInput, "role"> &
   MemberExtraFields & {
-    pixKey?: string;
+    role: AccessRole;
+    pixKey?: string | undefined;
   };
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
@@ -77,32 +81,58 @@ export function MemberAvatar({
   );
 }
 
-export function Permissions({ role }: { role: Member["role"] }) {
+export function Permissions({ role }: { role: AccessRole }) {
+  const caps = roleCapabilities(role);
   const operator = role === "operator";
-  const manager = role === "manager";
+  const dispatch = role === "dispatch";
+
   const allowed = operator
     ? [
         t("Request supplies", "Solicitar reposição", "Solicitar insumos"),
         t("Track deliveries", "Acompanhar entregas", "Seguimiento de entregas"),
         t("Confirm receipt", "Confirmar recebimento", "Confirmar recepción"),
       ]
-    : [
-        t(
-          "View requests from all carts",
-          "Ver pedidos de todos os carrinhos",
-          "Ver pedidos de todos los carritos",
-        ),
-        t("Claim and dispatch orders", "Assumir e enviar pedidos", "Tomar y enviar pedidos"),
-        ...(manager
-          ? [
-              t(
-                "Manage carts, supplies and team access",
-                "Gerenciar carrinhos, insumos e acessos",
-                "Gestionar carritos, insumos y accesos",
-              ),
-            ]
-          : []),
-      ];
+    : dispatch
+      ? [
+          t(
+            "View requests from all carts",
+            "Ver pedidos de todos os carrinhos",
+            "Ver pedidos de todos los carritos",
+          ),
+          t("Claim and dispatch orders", "Assumir e enviar pedidos", "Tomar y enviar pedidos"),
+        ]
+      : caps.ownerFullPower
+        ? [
+            t(
+              "Full system owner power (view everything)",
+              "Poder total do proprietário (ver tudo)",
+              "Poder total del propietario (ver todo)",
+            ),
+            t(
+              "Access full audit logs and compliance",
+              "Auditoria completa e conformidade",
+              "Auditoría completa y cumplimiento",
+            ),
+            t(
+              "Manage administrators, managers, dispatchers and operators",
+              "Gerenciar administradores, gestores, atendentes e operadores",
+              "Gestionar administradores, gestores, despachadores y operadores",
+            ),
+          ]
+        : [
+            t(
+              "View and manage dispatchers and operators",
+              "Ver e gerenciar atendentes e operadores",
+              "Ver y gestionar despachadores y operadores",
+            ),
+            t("Claim and dispatch orders", "Assumir e enviar pedidos", "Tomar y enviar pedidos"),
+            t(
+              "Manage carts, supplies and operational access",
+              "Gerenciar carrinhos, insumos e acessos operacionais",
+              "Gestionar carritos, insumos y accesos operativos",
+            ),
+          ];
+
   return (
     <div className="ws-permissions">
       <h3>{t("Allowed actions", "Pode fazer", "Acciones permitidas")}</h3>
@@ -111,27 +141,44 @@ export function Permissions({ role }: { role: Member["role"] }) {
       ))}
       <hr />
       <h3>{t("Restricted", "Sem acesso", "Sin acceso")}</h3>
-      <Row
-        visual={<LockKeyhole size={18} />}
-        title={
-          operator
-            ? t(
-                "Orders from unassigned carts",
-                "Pedidos de outros carrinhos",
-                "Pedidos de otros carritos",
-              )
-            : t(
-                "Confirm receipt for operators",
-                "Receber em nome dos operadores",
-                "Confirmar entregas por los operadores",
-              )
-        }
-      />
-      {!manager && (
+      {caps.ownerFullPower ? (
         <Row
-          visual={<LockKeyhole size={18} />}
-          title={t("Organization setup", "Cadastros da central", "Configuración de la central")}
+          visual={<CircleCheck size={19} />}
+          title={t(
+            "No restrictions — full owner authority",
+            "Sem restrições — autoridade máxima",
+            "Sin restricciones — autoridad máxima",
+          )}
         />
+      ) : (
+        <>
+          <Row
+            visual={<LockKeyhole size={18} />}
+            title={
+              operator
+                ? t(
+                    "Orders from unassigned carts",
+                    "Pedidos de outros carrinhos",
+                    "Pedidos de otros carritos",
+                  )
+                : t(
+                    "System audit & owner controls",
+                    "Auditoria global e controles do proprietário",
+                    "Auditoría global y controles del propietario",
+                  )
+            }
+          />
+          {!caps.manageManager && (
+            <Row
+              visual={<LockKeyhole size={18} />}
+              title={t(
+                "Administrator & owner settings",
+                "Configurações de administrador e proprietário",
+                "Configuración de administrador y propietario",
+              )}
+            />
+          )}
+        </>
       )}
     </div>
   );
@@ -153,11 +200,13 @@ export function MemberForm({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [draft, setDraft] = useState<MemberDraft>(() => {
-    const ext = (person ?? {}) as MemberDraft;
+    const ext = (person ?? {}) as Partial<MemberDraft>;
     const initialCountry: TaxIdCountry = ext.taxIdCountry ?? (ext.ssn && !ext.cpf ? "OTHER" : "BR");
+
     return person
       ? {
           ...person,
+          role: (person.role as AccessRole) ?? "operator",
           locationIds: person.locationIds.filter((id) => locations.some((c) => c.id === id)),
           taxIdCountry: initialCountry,
           cpf: formatCpf(ext.cpf ?? ""),
@@ -187,10 +236,10 @@ export function MemberForm({
     go(person ? { section: "team", id: person.id, view: "detail" } : { section: "team" });
 
   function toggle(id: string, add: boolean) {
-    setDraft({
-      ...draft,
-      locationIds: add ? [...draft.locationIds, id] : draft.locationIds.filter((i) => i !== id),
-    });
+    setDraft((prev) => ({
+      ...prev,
+      locationIds: add ? [...prev.locationIds, id] : prev.locationIds.filter((i) => i !== id),
+    }));
   }
 
   function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -262,7 +311,7 @@ export function MemberForm({
       );
     }
 
-    if (operator && selected.length > 100)
+    if (operator && selected.length > 100) {
       throw new Error(
         t(
           "Select up to 100 carts.",
@@ -270,6 +319,7 @@ export function MemberForm({
           "Selecciona hasta 100 carritos.",
         ),
       );
+    }
 
     const payload: MemberDraft = {
       ...draft,
@@ -283,7 +333,7 @@ export function MemberForm({
       avatarUrl: draft.avatarUrl ?? "",
     };
 
-    const saved = await api.saveMember(payload as MemberInput);
+    const saved = await api.saveMember(payload as unknown as MemberInput);
     if (person) go({ section: "team", view: "detail", id: saved.id });
     else await invite(saved);
   }
@@ -446,9 +496,9 @@ export function MemberForm({
           <span>{t("Role", "Perfil", "Perfil")}</span>
           <select
             value={draft.role}
-            onChange={(e) => setDraft({ ...draft, role: e.currentTarget.value as Member["role"] })}
+            onChange={(e) => setDraft({ ...draft, role: e.currentTarget.value as AccessRole })}
           >
-            {(["operator", "dispatch", "manager"] as const).map((role) => (
+            {ACCESS_ROLE_ORDER.map((role) => (
               <option key={role} value={role}>
                 {roleLabel(role)}
               </option>

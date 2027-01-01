@@ -54,6 +54,65 @@ export type MemberExtraFields = {
   avatarUrl?: string | undefined;
 };
 
+export type AccessRole = Member["role"] | "administrator";
+
+export const ACCESS_ROLE_ORDER: readonly AccessRole[] = [
+  "operator",
+  "dispatch",
+  "manager",
+  "administrator",
+] as const;
+
+export type RoleCapabilities = {
+  viewAll: boolean;
+  audit: boolean;
+  manageDispatch: boolean;
+  manageOperator: boolean;
+  manageManager: boolean;
+  ownerFullPower: boolean;
+};
+
+export function roleCapabilities(role: AccessRole): RoleCapabilities {
+  if (role === "administrator") {
+    return {
+      viewAll: true,
+      audit: true,
+      manageDispatch: true,
+      manageOperator: true,
+      manageManager: true,
+      ownerFullPower: true,
+    };
+  }
+  if (role === "manager") {
+    return {
+      viewAll: false,
+      audit: false,
+      manageDispatch: true,
+      manageOperator: true,
+      manageManager: false,
+      ownerFullPower: false,
+    };
+  }
+  if (role === "dispatch") {
+    return {
+      viewAll: false,
+      audit: false,
+      manageDispatch: false,
+      manageOperator: false,
+      manageManager: false,
+      ownerFullPower: false,
+    };
+  }
+  return {
+    viewAll: false,
+    audit: false,
+    manageDispatch: false,
+    manageOperator: false,
+    manageManager: false,
+    ownerFullPower: false,
+  };
+}
+
 export function sectionName(section: SetupSection) {
   return {
     overview: t("Set up dispatch", "Configurar a central", "Configurar la central"),
@@ -165,11 +224,12 @@ export function googleMapsEmbedUrl(cart: Pick<Cart, "street" | "number" | "distr
 export const packageUnit = (s: Pick<Supply, "packaging" | "content">) =>
   [s.packaging, s.content].filter(Boolean).join(" de ");
 
-export function roleLabel(role: Member["role"]) {
+export function roleLabel(role: AccessRole) {
   return {
     operator: t("Operator", "Operador", "Operador"),
     dispatch: t("Dispatcher", "Atendente da central", "Responsable de despacho"),
-    manager: t("Manager", "Gestor", "Administrador"),
+    manager: t("Manager", "Gestor", "Gestor"),
+    administrator: t("Administrator", "Administrador", "Administrador"),
   }[role];
 }
 

@@ -429,7 +429,6 @@ export function SuppliersMembersForm({
       );
     }
 
-    // CPF é obrigatório para o cadastro; CNPJ é opcional.
     if (!cpfDigits || !cpfValid) {
       throw new Error(t("Enter a valid CPF.", "Informe um CPF válido.", "Ingresa un CPF válido."));
     }
@@ -667,7 +666,6 @@ export function SuppliersMembersForm({
           <Field
             icon={FileText}
             required={false}
-            pattern={undefined}
             label={t("CNPJ (optional)", "CNPJ (opcional)", "CNPJ (opcional)")}
             maxLength={18}
             placeholder="AA.AAA.AAA/AAAA-00"
