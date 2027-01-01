@@ -19,14 +19,11 @@ import { initials } from "../central/presentation";
 import {
   cartTitle,
   formatCpf,
-  formatSsn,
   isValidCpf,
-  isValidSsn,
   roleLabel,
   streetAddress,
   type Controls,
   type MemberExtraFields,
-  type TaxIdCountry,
 } from "./model";
 import { Editor, Field, Note, PanelTitle, Row, Toggle } from "./shared";
 
@@ -274,7 +271,6 @@ export function SuppliersMembersForm({
 
   const [draft, setDraft] = useState<SupplierMemberDraft>(() => {
     const ext = (person ?? {}) as SupplierMemberDraft;
-    const initialCountry: TaxIdCountry = ext.taxIdCountry ?? (ext.ssn && !ext.cpf ? "OTHER" : "BR");
     const defaultSupplierId =
       ext.supplierId ?? supplierId ?? suppliers.find((s) => s.active !== false)?.id ?? "";
 
@@ -283,9 +279,8 @@ export function SuppliersMembersForm({
           ...person,
           supplierId: defaultSupplierId,
           locationIds: person.locationIds.filter((id) => locations.some((c) => c.id === id)),
-          taxIdCountry: initialCountry,
+          taxIdCountry: "BR",
           cpf: formatCpfOrCnpj(ext.cpf ?? ""),
-          ssn: formatSsn(ext.ssn ?? ""),
           pixKey: ext.pixKey ?? "",
           phone: formatPhone(ext.phone ?? ""),
           notes: ext.notes ?? "",
@@ -300,7 +295,6 @@ export function SuppliersMembersForm({
           supplierId: defaultSupplierId,
           taxIdCountry: "BR",
           cpf: "",
-          ssn: "",
           pixKey: "",
           phone: "",
           notes: "",
@@ -312,14 +306,14 @@ export function SuppliersMembersForm({
   const [cnpjLookup, setCnpjLookup] = useState<CnpjLookupState>({ status: "idle" });
 
   const operator = draft.role === "operator";
-  const isBrazil = (draft.taxIdCountry ?? "BR") === "BR";
-  const brDocType = detectBrDocType(draft.cpf ?? "");
-  const brDocDigits = onlyDigits(draft.cpf ?? "");
+  const docValue = draft.cpf ?? "";
+  const docType = detectBrDocType(docValue);
+  const docDigits = onlyDigits(docValue);
   const selected = locations.filter((c) => draft.locationIds.includes(c.id));
   const currentSupplier = suppliers.find((s) => s.id === draft.supplierId);
 
   useEffect(() => {
-    if (!isBrazil || brDocType !== "CNPJ") {
+    if (docType !== "CNPJ") {
       setCnpjLookup({ status: "idle" });
       return;
     }
@@ -327,7 +321,7 @@ export function SuppliersMembersForm({
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setCnpjLookup({ status: "checking" });
-      const result = await checkCnpjExists(brDocDigits, controller.signal);
+      const result = await checkCnpjExists(docDigits, controller.signal);
       if (!controller.signal.aborted) {
         setCnpjLookup(result);
       }
@@ -337,7 +331,7 @@ export function SuppliersMembersForm({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [isBrazil, brDocType, brDocDigits]);
+  }, [docType, docDigits]);
 
   const cancel = () =>
     go(person ? { section: "supplies", id: person.id, view: "detail" } : { section: "supplies" });
@@ -404,32 +398,22 @@ export function SuppliersMembersForm({
       );
     }
 
-    if (isBrazil) {
-      if (brDocType !== "CPF" && brDocType !== "CNPJ") {
-        throw new Error(
-          t(
-            "Enter a valid Brazilian CPF (11 digits) or CNPJ (14 digits).",
-            "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.",
-            "Ingresa un CPF (11 dígitos) o CNPJ (14 dígitos) válido.",
-          ),
-        );
-      }
-
-      if (brDocType === "CNPJ" && cnpjLookup.status === "not_found") {
-        throw new Error(
-          t(
-            "CNPJ was not found in the registry. Verify the number before saving.",
-            "CNPJ não encontrado na base pública. Confira o número antes de salvar.",
-            "El CNPJ no se encontró en el registro. Verifica el número antes de guardar.",
-          ),
-        );
-      }
-    } else if (!isValidSsn(draft.ssn ?? "")) {
+    if (docType !== "CPF" && docType !== "CNPJ") {
       throw new Error(
         t(
-          "Enter a valid Social Security Number.",
-          "Informe um Social Security válido.",
-          "Ingresa un Social Security válido.",
+          "Enter a valid CPF (11 digits) or CNPJ (14 digits).",
+          "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.",
+          "Ingresa un CPF (11 dígitos) o CNPJ (14 dígitos) válido.",
+        ),
+      );
+    }
+
+    if (docType === "CNPJ" && cnpjLookup.status === "not_found") {
+      throw new Error(
+        t(
+          "CNPJ was not found in the registry. Verify the number before saving.",
+          "CNPJ não encontrado na base pública. Confira o número antes de salvar.",
+          "El CNPJ no se encontró en el registro. Verifica el número antes de guardar.",
         ),
       );
     }
@@ -451,10 +435,9 @@ export function SuppliersMembersForm({
       supplierId: (draft.supplierId ?? "").trim(),
       phone: formatPhone(draft.phone ?? ""),
       locationIds: operator ? selected.map((cart) => cart.id) : [],
-      taxIdCountry: isBrazil ? "BR" : "OTHER",
-      cpf: isBrazil ? formatCpfOrCnpj(draft.cpf ?? "") : "",
-      ssn: !isBrazil ? formatSsn(draft.ssn ?? "") : "",
-      pixKey: isBrazil ? (draft.pixKey ?? "").trim() : "",
+      taxIdCountry: "BR",
+      cpf: formatCpfOrCnpj(docValue),
+      pixKey: (draft.pixKey ?? "").trim(),
       notes: (draft.notes ?? "").trim(),
       avatarUrl: draft.avatarUrl ?? "",
     };
@@ -598,133 +581,88 @@ export function SuppliersMembersForm({
           onChange={(e) => setDraft({ ...draft, phone: formatPhone(e.currentTarget.value) })}
         />
 
-        <label className="ws-field">
-          <span>{t("Document country", "País do documento", "País del documento")}</span>
-          <select
-            value={draft.taxIdCountry ?? "BR"}
-            onChange={(e) =>
-              setDraft({
-                ...draft,
-                taxIdCountry: e.currentTarget.value as TaxIdCountry,
-              })
-            }
-          >
-            <option value="BR">
-              {t("Brazil (CPF or CNPJ)", "Brasil (CPF ou CNPJ)", "Brasil (CPF o CNPJ)")}
-            </option>
-            <option value="OTHER">
-              {t(
-                "Other countries (Social Security)",
-                "Outros países (Social Security)",
-                "Otros países (Social Security)",
-              )}
-            </option>
-          </select>
-        </label>
+        <Field
+          icon={FileText}
+          label={t(
+            "CPF or CNPJ (required)",
+            "CPF ou CNPJ (obrigatório)",
+            "CPF o CNPJ (obligatorio)",
+          )}
+          required
+          inputMode="numeric"
+          maxLength={18}
+          placeholder="000.000.000-00 ou 00.000.000/0000-00"
+          value={docValue}
+          onChange={(e) => setDraft({ ...draft, cpf: formatCpfOrCnpj(e.currentTarget.value) })}
+        />
 
-        {isBrazil ? (
-          <>
-            <Field
-              icon={FileText}
-              label={t(
-                "CPF or CNPJ (required)",
-                "CPF ou CNPJ (obrigatório)",
-                "CPF o CNPJ (obligatorio)",
-              )}
-              required
-              inputMode="numeric"
-              maxLength={18}
-              placeholder="000.000.000-00 ou 00.000.000/0000-00"
-              value={draft.cpf ?? ""}
-              onChange={(e) => setDraft({ ...draft, cpf: formatCpfOrCnpj(e.currentTarget.value) })}
-            />
-            {brDocDigits.length > 0 && (
-              <div className="-mt-2 mb-3 text-xs">
-                {brDocType === "CPF" && (
-                  <p className="text-emerald-700 dark:text-emerald-400">
-                    {t(
-                      "Valid CPF (11 digits). Public registry lookup is not required for CPF.",
-                      "CPF válido (11 dígitos). Consulta pública de existência não se aplica a CPF.",
-                      "CPF válido (11 dígitos). No aplica consulta pública de existencia.",
-                    )}
-                  </p>
+        {docDigits.length > 0 && (
+          <div className="-mt-2 mb-3 text-xs">
+            {docType === "CPF" && (
+              <p className="text-emerald-700 dark:text-emerald-400">
+                {t(
+                  "Valid CPF (11 digits).",
+                  "CPF válido (11 dígitos).",
+                  "CPF válido (11 dígitos).",
                 )}
-                {brDocType === "CNPJ" && cnpjLookup.status === "checking" && (
-                  <p className="text-muted-foreground">
-                    {t(
-                      "Valid CNPJ format. Checking registry...",
-                      "CNPJ válido. Consultando existência na base pública...",
-                      "CNPJ válido. Verificando existencia en el registro...",
-                    )}
-                  </p>
-                )}
-                {brDocType === "CNPJ" && cnpjLookup.status === "found" && (
-                  <p className="text-emerald-700 dark:text-emerald-400">
-                    {t(
-                      `CNPJ active: ${cnpjLookup.legalName} (${cnpjLookup.situation})`,
-                      `CNPJ encontrado: ${cnpjLookup.legalName} (${cnpjLookup.situation})`,
-                      `CNPJ encontrado: ${cnpjLookup.legalName} (${cnpjLookup.situation})`,
-                    )}
-                  </p>
-                )}
-                {brDocType === "CNPJ" && cnpjLookup.status === "not_found" && (
-                  <p role="alert" className="text-destructive">
-                    {t(
-                      "CNPJ not found in public registry.",
-                      "CNPJ não encontrado na base pública (inexistente ou não publicado).",
-                      "CNPJ no encontrado en el registro público.",
-                    )}
-                  </p>
-                )}
-                {brDocType === "CNPJ" && cnpjLookup.status === "error" && (
-                  <p className="text-amber-700 dark:text-amber-400">
-                    {t(
-                      "Valid CNPJ digits; could not verify online registry right now.",
-                      "Dígitos do CNPJ válidos; não foi possível confirmar existência online agora.",
-                      "Dígitos de CNPJ válidos; no se pudo verificar en línea ahora.",
-                    )}
-                  </p>
-                )}
-                {brDocType === "INVALID" && (
-                  <p role="alert" className="text-destructive">
-                    {t(
-                      "Invalid CPF or CNPJ check digits.",
-                      "CPF ou CNPJ inválido (verifique os dígitos).",
-                      "CPF o CNPJ inválido (verifica los dígitos).",
-                    )}
-                  </p>
-                )}
-              </div>
+              </p>
             )}
-            <Field
-              icon={QrCode}
-              label={t("PIX key", "Chave PIX", "Clave PIX")}
-              maxLength={140}
-              placeholder={t(
-                "CPF, CNPJ, email, phone or random key",
-                "CPF, CNPJ, e-mail, telefone ou chave aleatória",
-                "CPF, CNPJ, correo, teléfono o clave aleatoria",
-              )}
-              value={draft.pixKey ?? ""}
-              onChange={(e) => setDraft({ ...draft, pixKey: e.currentTarget.value })}
-            />
-          </>
-        ) : (
-          <Field
-            icon={FileText}
-            label={t(
-              "Social Security (required)",
-              "Social Security (obrigatório)",
-              "Social Security (obligatorio)",
+            {docType === "CNPJ" && cnpjLookup.status === "checking" && (
+              <p className="text-muted-foreground">
+                {t(
+                  "Valid CNPJ. Checking public registry...",
+                  "CNPJ válido. Consultando existência na base pública...",
+                  "CNPJ válido. Consultando existencia en el registro...",
+                )}
+              </p>
             )}
-            required
-            inputMode="numeric"
-            maxLength={11}
-            placeholder="000-00-0000"
-            value={draft.ssn ?? ""}
-            onChange={(e) => setDraft({ ...draft, ssn: formatSsn(e.currentTarget.value) })}
-          />
+            {docType === "CNPJ" && cnpjLookup.status === "found" && (
+              <p className="text-emerald-700 dark:text-emerald-400">
+                {t(
+                  `CNPJ found: ${cnpjLookup.legalName} (${cnpjLookup.situation})`,
+                  `CNPJ encontrado: ${cnpjLookup.legalName} (${cnpjLookup.situation})`,
+                  `CNPJ encontrado: ${cnpjLookup.legalName} (${cnpjLookup.situation})`,
+                )}
+              </p>
+            )}
+            {docType === "CNPJ" && cnpjLookup.status === "not_found" && (
+              <p role="alert" className="text-destructive">
+                {t(
+                  "CNPJ not found in public registry.",
+                  "CNPJ não encontrado na base pública.",
+                  "CNPJ no encontrado en el registro público.",
+                )}
+              </p>
+            )}
+            {docType === "CNPJ" && cnpjLookup.status === "error" && (
+              <p className="text-amber-700 dark:text-amber-400">
+                {t(
+                  "Valid CNPJ digits; could not verify online registry right now.",
+                  "Dígitos do CNPJ válidos; não foi possível confirmar existência online agora.",
+                  "Dígitos de CNPJ válidos; no se pudo verificar en línea ahora.",
+                )}
+              </p>
+            )}
+            {docType === "INVALID" && (
+              <p role="alert" className="text-destructive">
+                {t("Invalid CPF or CNPJ.", "CPF ou CNPJ inválido.", "CPF o CNPJ inválido.")}
+              </p>
+            )}
+          </div>
         )}
+
+        <Field
+          icon={QrCode}
+          label={t("PIX key", "Chave PIX", "Clave PIX")}
+          maxLength={140}
+          placeholder={t(
+            "CPF, CNPJ, email, phone or random key",
+            "CPF, CNPJ, e-mail, telefone ou chave aleatória",
+            "CPF, CNPJ, correo, teléfono o clave aleatoria",
+          )}
+          value={draft.pixKey ?? ""}
+          onChange={(e) => setDraft({ ...draft, pixKey: e.currentTarget.value })}
+        />
 
         <h3>{t("Role and access", "Perfil e ponto de trabalho", "Perfil y punto de trabajo")}</h3>
         <label className="ws-field">
@@ -838,11 +776,9 @@ export function SuppliersMembersForm({
               </small>
             )}
             <small className="block truncate text-muted-foreground">
-              {isBrazil
-                ? `${brDocType === "CNPJ" ? "CNPJ" : "CPF"}: ${draft.cpf || "—"}`
-                : `${t("Social Security", "Social Security", "Social Security")}: ${draft.ssn || "—"}`}
+              {`${docType === "CNPJ" ? "CNPJ" : "CPF"}: ${docValue || "—"}`}
             </small>
-            {isBrazil && draft.pixKey?.trim() && (
+            {draft.pixKey?.trim() && (
               <small className="block truncate text-muted-foreground">
                 {`${t("PIX", "PIX", "PIX")}: ${draft.pixKey.trim()}`}
               </small>
