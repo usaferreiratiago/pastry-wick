@@ -30,6 +30,7 @@ import { Editor, Field, Note, PanelTitle, Row, Toggle } from "./shared";
 export type SupplierMember = Member &
   MemberExtraFields & {
     supplierId?: string;
+    cnpj?: string;
     phone?: string;
     pixKey?: string;
     notes?: string;
@@ -38,6 +39,7 @@ export type SupplierMember = Member &
 export type SupplierMemberInput = MemberInput &
   MemberExtraFields & {
     supplierId?: string;
+    cnpj?: string;
     phone?: string;
     pixKey?: string;
     notes?: string;
@@ -64,56 +66,72 @@ function onlyDigits(value: string): string {
   return value.replace(/\D+/g, "");
 }
 
-function formatCnpj(value: string): string {
-  const digits = onlyDigits(value).slice(0, 14);
-  return digits
-    .replace(/^(\d{2})(\d)/, "$1.$2")
-    .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
-    .replace(/\.(\d{3})(\d)/, ".$1/$2")
-    .replace(/(\d{4})(\d{1,2})$/, "$1-$2");
+function normalizeAlnum(value: string): string {
+  return value
+    .replace(/[^A-Za-z0-9]+/g, "")
+    .toUpperCase()
+    .slice(0, 14);
 }
 
-function isValidCnpj(value: string): boolean {
-  const digits = onlyDigits(value);
-  if (digits.length !== 14 || /^(\d)\1{13}$/.test(digits)) return false;
+function formatCnpjAlnum(value: string): string {
+  const chars = normalizeAlnum(value);
+  return chars
+    .replace(/^([A-Z0-9]{2})([A-Z0-9])/, "$1.$2")
+    .replace(/^([A-Z0-9]{2})\.([A-Z0-9]{3})([A-Z0-9])/, "$1.$2.$3")
+    .replace(/\.([A-Z0-9]{3})([A-Z0-9])/, ".$1/$2")
+    .replace(/([A-Z0-9]{4})([A-Z0-9]{1,2})$/, "$1-$2");
+}
 
-  const calcDigit = (base: string, weights: number[]) => {
+function charToCnpjValue(ch: string): number {
+  const code = ch.charCodeAt(0);
+  if (code >= 48 && code <= 57) return code - 48;
+  return code - 55; // A=10 ... Z=35
+}
+
+function isValidCnpjAlnum(value: string): boolean {
+  const chars = normalizeAlnum(value);
+  if (chars.length !== 14) return false;
+  if (/^([A-Z0-9])\1{13}$/.test(chars)) return false;
+
+  // Regra numérica tradicional quando for inteiramente numérica
+  if (/^\d{14}$/.test(chars)) {
+    const calcNum = (base: string, weights: number[]) => {
+      let sum = 0;
+      for (let i = 0; i < weights.length; i++) {
+        sum += Number(base[i]) * weights[i]!;
+      }
+      const mod = sum % 11;
+      return mod < 2 ? 0 : 11 - mod;
+    };
+    const w1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    const w2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    const d1 = calcNum(chars.slice(0, 12), w1);
+    if (d1 !== Number(chars[12])) return false;
+    const d2 = calcNum(chars.slice(0, 13), w2);
+    return d2 === Number(chars[13]);
+  }
+
+  // Validação alfanumérica (RFB - pesos 5..2 e 6..2 mod 11)
+  const calcAlnum = (base: string, weights: number[]) => {
     let sum = 0;
     for (let i = 0; i < weights.length; i++) {
-      sum += Number(base[i]) * weights[i]!;
+      sum += charToCnpjValue(base[i]!) * weights[i]!;
     }
     const mod = sum % 11;
     return mod < 2 ? 0 : 11 - mod;
   };
-
-  const weights1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-  const weights2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-
-  const d1 = calcDigit(digits.slice(0, 12), weights1);
-  if (d1 !== Number(digits[12])) return false;
-
-  const d2 = calcDigit(digits.slice(0, 13), weights2);
-  return d2 === Number(digits[13]);
+  const w1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  const w2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  const d1 = calcAlnum(chars.slice(0, 12), w1);
+  if (d1 !== charToCnpjValue(chars[12]!)) return false;
+  const d2 = calcAlnum(chars.slice(0, 13), w2);
+  return d2 === charToCnpjValue(chars[13]!);
 }
 
-function formatCpfOrCnpj(value: string): string {
-  const digits = onlyDigits(value);
-  if (digits.length > 11) return formatCnpj(digits);
-  return formatCpf(digits);
-}
-
-function detectBrDocType(value: string): "CPF" | "CNPJ" | "INVALID" | "EMPTY" {
-  const digits = onlyDigits(value);
-  if (!digits.length) return "EMPTY";
-  if (digits.length <= 11) return isValidCpf(digits) ? "CPF" : "INVALID";
-  if (digits.length === 14) return isValidCnpj(digits) ? "CNPJ" : "INVALID";
-  return "INVALID";
-}
-
-async function checkCnpjExists(cnpjDigits: string, signal: AbortSignal): Promise<CnpjLookupState> {
+async function checkCnpjExists(cnpjCode: string, signal: AbortSignal): Promise<CnpjLookupState> {
   try {
     const response = await fetch(
-      `https://brasilapi.com.br/api/cnpj/v1/${encodeURIComponent(cnpjDigits)}`,
+      `https://brasilapi.com.br/api/cnpj/v1/${encodeURIComponent(cnpjCode)}`,
       { signal },
     );
     if (response.status === 404) return { status: "not_found" };
@@ -125,7 +143,7 @@ async function checkCnpjExists(cnpjDigits: string, signal: AbortSignal): Promise
     };
     return {
       status: "found",
-      legalName: payload.nome_fantasia?.trim() || payload.razao_social?.trim() || cnpjDigits,
+      legalName: payload.nome_fantasia?.trim() || payload.razao_social?.trim() || cnpjCode,
       situation: payload.descricao_situacao_cadastral?.trim() || "OK",
     };
   } catch (err) {
@@ -280,7 +298,8 @@ export function SuppliersMembersForm({
           supplierId: defaultSupplierId,
           locationIds: person.locationIds.filter((id) => locations.some((c) => c.id === id)),
           taxIdCountry: "BR",
-          cpf: formatCpfOrCnpj(ext.cpf ?? ""),
+          cpf: formatCpf(ext.cpf ?? ""),
+          cnpj: formatCnpjAlnum(ext.cnpj ?? ""),
           pixKey: ext.pixKey ?? "",
           phone: formatPhone(ext.phone ?? ""),
           notes: ext.notes ?? "",
@@ -295,6 +314,7 @@ export function SuppliersMembersForm({
           supplierId: defaultSupplierId,
           taxIdCountry: "BR",
           cpf: "",
+          cnpj: "",
           pixKey: "",
           phone: "",
           notes: "",
@@ -306,14 +326,19 @@ export function SuppliersMembersForm({
   const [cnpjLookup, setCnpjLookup] = useState<CnpjLookupState>({ status: "idle" });
 
   const operator = draft.role === "operator";
-  const docValue = draft.cpf ?? "";
-  const docType = detectBrDocType(docValue);
-  const docDigits = onlyDigits(docValue);
+  const cpfValue = draft.cpf ?? "";
+  const cpfDigits = onlyDigits(cpfValue);
+  const cpfValid = cpfDigits.length > 0 && isValidCpf(cpfDigits);
+
+  const cnpjValue = draft.cnpj ?? "";
+  const cnpjCode = normalizeAlnum(cnpjValue);
+  const cnpjValid = cnpjCode.length > 0 && isValidCnpjAlnum(cnpjCode);
+
   const selected = locations.filter((c) => draft.locationIds.includes(c.id));
   const currentSupplier = suppliers.find((s) => s.id === draft.supplierId);
 
   useEffect(() => {
-    if (docType !== "CNPJ") {
+    if (!cnpjValid || !/^\d{14}$/.test(cnpjCode)) {
       setCnpjLookup({ status: "idle" });
       return;
     }
@@ -321,7 +346,7 @@ export function SuppliersMembersForm({
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setCnpjLookup({ status: "checking" });
-      const result = await checkCnpjExists(docDigits, controller.signal);
+      const result = await checkCnpjExists(cnpjCode, controller.signal);
       if (!controller.signal.aborted) {
         setCnpjLookup(result);
       }
@@ -331,7 +356,7 @@ export function SuppliersMembersForm({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [docType, docDigits]);
+  }, [cnpjCode, cnpjValid]);
 
   const cancel = () =>
     go(person ? { section: "supplies", id: person.id, view: "detail" } : { section: "supplies" });
@@ -398,22 +423,36 @@ export function SuppliersMembersForm({
       );
     }
 
-    if (docType !== "CPF" && docType !== "CNPJ") {
+    if (!cpfDigits && !cnpjCode) {
       throw new Error(
         t(
-          "Enter a valid CPF (11 digits) or CNPJ (14 digits).",
-          "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.",
-          "Ingresa un CPF (11 dígitos) o CNPJ (14 dígitos) válido.",
+          "Enter a valid CPF or CNPJ.",
+          "Informe um CPF ou CNPJ válido.",
+          "Ingresa un CPF o CNPJ válido.",
         ),
       );
     }
 
-    if (docType === "CNPJ" && cnpjLookup.status === "not_found") {
+    if (cpfDigits && !cpfValid) {
+      throw new Error(t("Enter a valid CPF.", "Informe um CPF válido.", "Ingresa un CPF válido."));
+    }
+
+    if (cnpjCode && !cnpjValid) {
       throw new Error(
         t(
-          "CNPJ was not found in the registry. Verify the number before saving.",
-          "CNPJ não encontrado na base pública. Confira o número antes de salvar.",
-          "El CNPJ no se encontró en el registro. Verifica el número antes de guardar.",
+          "Enter a valid CNPJ (letters and numbers).",
+          "Informe um CNPJ válido (letras e números).",
+          "Ingresa un CNPJ válido (letras y números).",
+        ),
+      );
+    }
+
+    if (cnpjCode && cnpjLookup.status === "not_found") {
+      throw new Error(
+        t(
+          "CNPJ was not found in the public registry.",
+          "CNPJ não encontrado na base pública.",
+          "El CNPJ no se encontró en el registro público.",
         ),
       );
     }
@@ -436,7 +475,8 @@ export function SuppliersMembersForm({
       phone: formatPhone(draft.phone ?? ""),
       locationIds: operator ? selected.map((cart) => cart.id) : [],
       taxIdCountry: "BR",
-      cpf: formatCpfOrCnpj(docValue),
+      cpf: cpfDigits ? formatCpf(cpfDigits) : "",
+      cnpj: cnpjCode ? formatCnpjAlnum(cnpjCode) : "",
       pixKey: (draft.pixKey ?? "").trim(),
       notes: (draft.notes ?? "").trim(),
       avatarUrl: draft.avatarUrl ?? "",
@@ -583,40 +623,65 @@ export function SuppliersMembersForm({
 
         <Field
           icon={FileText}
-          label={t(
-            "CPF or CNPJ (required)",
-            "CPF ou CNPJ (obrigatório)",
-            "CPF o CNPJ (obligatorio)",
-          )}
-          required
+          label={t("CPF", "CPF", "CPF")}
           inputMode="numeric"
-          maxLength={18}
-          placeholder="000.000.000-00 ou 00.000.000/0000-00"
-          value={docValue}
-          onChange={(e) => setDraft({ ...draft, cpf: formatCpfOrCnpj(e.currentTarget.value) })}
+          maxLength={14}
+          placeholder="000.000.000-00"
+          value={cpfValue}
+          onChange={(e) => setDraft({ ...draft, cpf: formatCpf(e.currentTarget.value) })}
         />
-
-        {docDigits.length > 0 && (
+        {cpfDigits.length > 0 && (
           <div className="-mt-2 mb-3 text-xs">
-            {docType === "CPF" && (
+            {cpfValid ? (
+              <p className="text-emerald-700 dark:text-emerald-400">
+                {t("Valid CPF.", "CPF válido.", "CPF válido.")}
+              </p>
+            ) : (
+              <p role="alert" className="text-destructive">
+                {t("Invalid CPF.", "CPF inválido.", "CPF inválido.")}
+              </p>
+            )}
+          </div>
+        )}
+
+        <Field
+          icon={FileText}
+          label={t("CNPJ", "CNPJ", "CNPJ")}
+          maxLength={18}
+          placeholder="AA.AAA.AAA/AAAA-00"
+          value={cnpjValue}
+          onChange={(e) => setDraft({ ...draft, cnpj: formatCnpjAlnum(e.currentTarget.value) })}
+        />
+        {cnpjCode.length > 0 && (
+          <div className="-mt-2 mb-3 text-xs">
+            {!cnpjValid && (
+              <p role="alert" className="text-destructive">
+                {t(
+                  "Invalid CNPJ (letters and numbers).",
+                  "CNPJ inválido (letras e números).",
+                  "CNPJ inválido (letras y números).",
+                )}
+              </p>
+            )}
+            {cnpjValid && !/^\d{14}$/.test(cnpjCode) && (
               <p className="text-emerald-700 dark:text-emerald-400">
                 {t(
-                  "Valid CPF (11 digits).",
-                  "CPF válido (11 dígitos).",
-                  "CPF válido (11 dígitos).",
+                  "Valid alphanumeric CNPJ format.",
+                  "CNPJ alfanumérico válido.",
+                  "CNPJ alfanumérico válido.",
                 )}
               </p>
             )}
-            {docType === "CNPJ" && cnpjLookup.status === "checking" && (
+            {cnpjValid && cnpjLookup.status === "checking" && (
               <p className="text-muted-foreground">
                 {t(
-                  "Valid CNPJ. Checking public registry...",
-                  "CNPJ válido. Consultando existência na base pública...",
-                  "CNPJ válido. Consultando existencia en el registro...",
+                  "Checking CNPJ in public registry...",
+                  "Consultando existência do CNPJ...",
+                  "Verificando CNPJ...",
                 )}
               </p>
             )}
-            {docType === "CNPJ" && cnpjLookup.status === "found" && (
+            {cnpjValid && cnpjLookup.status === "found" && (
               <p className="text-emerald-700 dark:text-emerald-400">
                 {t(
                   `CNPJ found: ${cnpjLookup.legalName} (${cnpjLookup.situation})`,
@@ -625,7 +690,7 @@ export function SuppliersMembersForm({
                 )}
               </p>
             )}
-            {docType === "CNPJ" && cnpjLookup.status === "not_found" && (
+            {cnpjValid && cnpjLookup.status === "not_found" && (
               <p role="alert" className="text-destructive">
                 {t(
                   "CNPJ not found in public registry.",
@@ -634,18 +699,13 @@ export function SuppliersMembersForm({
                 )}
               </p>
             )}
-            {docType === "CNPJ" && cnpjLookup.status === "error" && (
+            {cnpjValid && cnpjLookup.status === "error" && (
               <p className="text-amber-700 dark:text-amber-400">
                 {t(
-                  "Valid CNPJ digits; could not verify online registry right now.",
-                  "Dígitos do CNPJ válidos; não foi possível confirmar existência online agora.",
-                  "Dígitos de CNPJ válidos; no se pudo verificar en línea ahora.",
+                  "CNPJ format valid; could not confirm online registry now.",
+                  "CNPJ válido; não foi possível confirmar existência online agora.",
+                  "CNPJ válido; no se pudo confirmar en línea ahora.",
                 )}
-              </p>
-            )}
-            {docType === "INVALID" && (
-              <p role="alert" className="text-destructive">
-                {t("Invalid CPF or CNPJ.", "CPF ou CNPJ inválido.", "CPF o CNPJ inválido.")}
               </p>
             )}
           </div>
@@ -776,7 +836,10 @@ export function SuppliersMembersForm({
               </small>
             )}
             <small className="block truncate text-muted-foreground">
-              {`${docType === "CNPJ" ? "CNPJ" : "CPF"}: ${docValue || "—"}`}
+              {`CPF: ${cpfValue || "—"}`}
+            </small>
+            <small className="block truncate text-muted-foreground">
+              {`CNPJ: ${cnpjValue || "—"}`}
             </small>
             {draft.pixKey?.trim() && (
               <small className="block truncate text-muted-foreground">

@@ -36,6 +36,7 @@ export type TaxIdCountry = "BR" | "OTHER";
 export type MemberExtraFields = {
   taxIdCountry?: TaxIdCountry | undefined;
   cpf?: string | undefined;
+  cnpj?: string | undefined;
   ssn?: string | undefined;
   pixKey?: string | undefined;
   avatarUrl?: string | undefined;
@@ -110,7 +111,7 @@ export function pageTitle(page: Page, data: SetupData | undefined) {
       const supply = data?.supplies.find((s) => s.id === page.id);
       if (supply) return supplyName(supply.name);
     }
-    if (page.section === "team") {
+    if (page.section === "team" || page.section === "supplier-members") {
       const member = data?.members.find((m) => m.id === page.id);
       if (member) return member.fullName;
     }
@@ -177,6 +178,60 @@ export function isValidCpf(value: string) {
   check = (sum * 10) % 11;
   if (check === 10) check = 0;
   return check === Number(digits[10]);
+}
+
+export function normalizeCnpjAlnum(value: string) {
+  return value
+    .replace(/[^A-Za-z0-9]+/g, "")
+    .toUpperCase()
+    .slice(0, 14);
+}
+
+export function formatCnpjAlnum(value: string) {
+  const chars = normalizeCnpjAlnum(value);
+  return chars
+    .replace(/^([A-Z0-9]{2})([A-Z0-9])/, "$1.$2")
+    .replace(/^([A-Z0-9]{2})\.([A-Z0-9]{3})([A-Z0-9])/, "$1.$2.$3")
+    .replace(/\.([A-Z0-9]{3})([A-Z0-9])/, ".$1/$2")
+    .replace(/([A-Z0-9]{4})([A-Z0-9]{1,2})$/, "$1-$2");
+}
+
+function charToCnpjValue(ch: string) {
+  const code = ch.charCodeAt(0);
+  if (code >= 48 && code <= 57) return code - 48;
+  return code - 55;
+}
+
+export function isValidCnpjAlnum(value: string) {
+  const chars = normalizeCnpjAlnum(value);
+  if (chars.length !== 14 || /^([A-Z0-9])\1{13}$/.test(chars)) return false;
+
+  const weights1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  const weights2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+
+  if (/^\d{14}$/.test(chars)) {
+    const calcNum = (base: string, weights: number[]) => {
+      let sum = 0;
+      for (let i = 0; i < weights.length; i++) sum += Number(base[i]) * weights[i]!;
+      const mod = sum % 11;
+      return mod < 2 ? 0 : 11 - mod;
+    };
+    const d1 = calcNum(chars.slice(0, 12), weights1);
+    if (d1 !== Number(chars[12])) return false;
+    const d2 = calcNum(chars.slice(0, 13), weights2);
+    return d2 === Number(chars[13]);
+  }
+
+  const calcAlnum = (base: string, weights: number[]) => {
+    let sum = 0;
+    for (let i = 0; i < weights.length; i++) sum += charToCnpjValue(base[i]!) * weights[i]!;
+    const mod = sum % 11;
+    return mod < 2 ? 0 : 11 - mod;
+  };
+  const d1 = calcAlnum(chars.slice(0, 12), weights1);
+  if (d1 !== charToCnpjValue(chars[12]!)) return false;
+  const d2 = calcAlnum(chars.slice(0, 13), weights2);
+  return d2 === charToCnpjValue(chars[13]!);
 }
 
 export function formatSsn(value: string) {
