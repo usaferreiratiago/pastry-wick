@@ -466,7 +466,7 @@ export function Audit({
 
               {selected.changes && selected.changes.length > 0 && (
                 <div className="rounded-xl border p-3">
-                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <h3 className="mb-2 text-xs font-semibold  tracking-wide text-muted-foreground">
                     {t("Field changes", "Alterações de campos", "Cambios de campos")}
                   </h3>
                   <div className="space-y-2 text-xs">
