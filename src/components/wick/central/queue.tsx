@@ -15,6 +15,7 @@ import {
   Package,
   PackageOpen,
   Search,
+  ShieldAlert,
   Truck,
   X,
 } from "lucide-react";
@@ -41,7 +42,7 @@ import {
   cartLabel,
   summary,
 } from "./presentation";
-import { sectionName, type SetupSection } from "../setup/model";
+import { roleCapabilities, sectionName, type AccessRole, type SetupSection } from "../setup/model";
 import { StatusBadge } from "./order";
 
 const counters = () =>
@@ -62,6 +63,8 @@ export type Filters = {
   location: string;
   priority: string;
 };
+
+type ExtendedSetupSection = SetupSection | "audit";
 
 function stripAccents(value: string) {
   return value
@@ -174,7 +177,7 @@ export function Menu({
 }: {
   session: Sessao;
   history: boolean;
-  setup: SetupSection | undefined;
+  setup: ExtendedSetupSection | undefined;
   openSetup: (section: SetupSection) => void;
   orders: Reposicao[];
   filters: Filters;
@@ -183,6 +186,10 @@ export function Menu({
   openHistory: () => void;
   close?: () => void;
 }) {
+  const actorRole: AccessRole =
+    (session as unknown as { role?: AccessRole }).role ?? "administrator";
+  const canAudit = roleCapabilities(actorRole).audit;
+
   const locations = [
     ...new Set(
       orders
@@ -191,6 +198,7 @@ export function Menu({
         .filter(Boolean),
     ),
   ].sort();
+
   return (
     <>
       <img className="cw-logo" alt="Wick" src="/wick/logo-inverse.svg" width="148" height="40" />
@@ -243,6 +251,15 @@ export function Menu({
               {sectionName(name)}
             </button>
           ))}
+          {canAudit && (
+            <button
+              aria-current={setup === "audit" ? "page" : undefined}
+              onClick={() => openSetup("audit" as SetupSection)}
+            >
+              <ShieldAlert size={20} />
+              {t("Audit log", "Auditoria", "Auditoría")}
+            </button>
+          )}
         </nav>
       )}
       {!setup && !history && (

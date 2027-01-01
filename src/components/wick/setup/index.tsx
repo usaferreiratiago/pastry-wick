@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   RefreshCw,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Store,
   Truck,
@@ -18,8 +19,17 @@ import { useSetup } from "@/hooks/use-setup";
 import { getLocale, t } from "@/lib/i18n";
 import { initials } from "../central/presentation";
 import { ListaCarregando, mensagemDeErro } from "../estados-de-lista";
+import { Audit } from "./audit";
 import { Carts } from "./carts";
-import { cartTitle, pageTitle, type SetupDataWithSupplierContacts, type SetupProps } from "./model";
+import {
+  cartTitle,
+  pageTitle,
+  roleCapabilities,
+  type AccessRole,
+  type SetupDataWithSupplierContacts,
+  type SetupProps,
+  type SetupSection,
+} from "./model";
 import { Badge, Banner, Ledger, LedgerRow, PanelTitle, Row } from "./shared";
 import { Supplies } from "./supplies";
 import {
@@ -33,6 +43,8 @@ import {
 import { Team } from "./team";
 import "./setup.css";
 
+type ExtendedSetupSection = SetupSection | "audit";
+
 function normalizeSearch(value: string) {
   return value
     .normalize("NFD")
@@ -43,11 +55,12 @@ function normalizeSearch(value: string) {
     .trim();
 }
 
-function supplierRoleLabel(role: SupplierContactRole): string {
+function supplierRoleLabel(role: SupplierContactRole | "administrator"): string {
   return {
     operator: t("Operator", "Operador", "Operador"),
     dispatch: t("Dispatcher", "Atendente da central", "Responsable de despacho"),
-    manager: t("Manager", "Gestor", "Administrador"),
+    manager: t("Manager", "Gestor", "Gestor"),
+    administrator: t("Administrator", "Administrador", "Administrador"),
   }[role];
 }
 
@@ -126,9 +139,9 @@ function SupplierMembersHub({
           "Miembros proveedores y accesos",
         )}
         description={t(
-          "Grant individual access for supplier contacts with CPF, alphanumeric CNPJ and PIX.",
-          "Libere acesso individual para contatos de fornecedores com CPF, CNPJ alfanumérico e PIX.",
-          "Otorga acceso individual a contactos de proveedores con CPF, CNPJ alfanumérico y PIX.",
+          "Grant individual access for supplier contacts with CPF, optional alphanumeric CNPJ and PIX.",
+          "Libere acesso individual para contatos de fornecedores com CPF, CNPJ alfanumérico opcional e PIX.",
+          "Otorga acceso individual a contactos de proveedores con CPF, CNPJ alfanumérico opcional y PIX.",
         )}
         section="supplier-members"
         add={onCreate}
@@ -285,6 +298,10 @@ function SupplierMembersHub({
 }
 
 function FirstSteps({ session, go, openQueue }: SetupProps) {
+  const actorRole: AccessRole =
+    (session as unknown as { role?: AccessRole }).role ?? "administrator";
+  const canAudit = roleCapabilities(actorRole).audit;
+
   const steps = [
     [
       Store,
@@ -320,12 +337,26 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
       Truck,
       t("Grant access", "Liberar acesso", "Dar acceso"),
       t(
-        "Members Suppliers and access — manage supplier contacts, CPF, alphanumeric CNPJ and PIX.",
-        "Membros fornecedores e acessos — cadastre contatos, CPF, CNPJ alfanumérico e PIX.",
+        "Members Suppliers and access — manage supplier contacts, CPF, optional alphanumeric CNPJ and PIX.",
+        "Membros fornecedores e acessos — cadastre contatos, CPF, CNPJ alfanumérico opcional e PIX.",
         "Miembros proveedores y accesos — gestiona contactos, CPF, CNPJ alfanumérico y PIX.",
       ),
       () => go({ section: "supplier-members" }),
     ],
+    ...(canAudit
+      ? [
+          [
+            ShieldAlert,
+            t("Audit log", "Auditoria do sistema", "Auditoría del sistema"),
+            t(
+              "Inspect who created, updated, deleted and accessed records (Administrator only).",
+              "Veja quem criou, atualizou, deletou e acessou registros (exclusivo Administrador).",
+              "Revisa quién creó, actualizó, eliminó y accedió a registros (solo Administrador).",
+            ),
+            () => go({ section: "audit" as SetupSection }),
+          ] as const,
+        ]
+      : []),
     [
       Inbox,
       t("Check the queue", "Conferir a fila", "Revisar la cola"),
@@ -386,7 +417,8 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
 }
 
 export function Setup(props: SetupProps) {
-  const { page, go } = props;
+  const { page, go, session } = props;
+  const section = page.section as ExtendedSetupSection;
   const heading = useRef<HTMLHeadingElement>(null);
   const api = useSetup();
   const { query } = api;
@@ -412,12 +444,13 @@ export function Setup(props: SetupProps) {
 
   const hasRecord =
     !page.id ||
-    page.section === "overview" ||
-    (page.section === "team"
+    section === "overview" ||
+    section === "audit" ||
+    (section === "team"
       ? (data?.members.some((r) => r.id === page.id) ?? false)
-      : page.section === "supplier-members"
+      : section === "supplier-members"
         ? supplierContacts.some((r) => r.id === page.id)
-        : (data?.[page.section].some((r) => r.id === page.id) ?? false));
+        : (data?.[section].some((r) => r.id === page.id) ?? false));
 
   const refresh = t("Refresh setup", "Atualizar cadastros", "Actualizar datos");
 
@@ -432,11 +465,16 @@ export function Setup(props: SetupProps) {
       ? supplierContacts.find((c) => c.id === page.id)
       : undefined;
 
+  const headingText =
+    section === "audit"
+      ? t("Audit log", "Auditoria do sistema", "Auditoría del sistema")
+      : pageTitle(page, data);
+
   return (
     <div className="ws-setup">
       <div className="cw-heading cw-between">
         <h1 ref={heading} tabIndex={-1}>
-          {pageTitle(page, data)}
+          {headingText}
         </h1>
         <div className="cw-date cw-desktop">
           <CalendarDays size={17} />
@@ -462,8 +500,10 @@ export function Setup(props: SetupProps) {
           {mensagemDeErro(query.error)}
         </p>
       )}
-      {page.section === "overview" ? (
+      {section === "overview" ? (
         <FirstSteps {...props} />
+      ) : section === "audit" ? (
+        <Audit session={session} go={go} />
       ) : query.isPending ? (
         <ListaCarregando />
       ) : !data ? null : !hasRecord ? (
@@ -479,11 +519,11 @@ export function Setup(props: SetupProps) {
             {t("Back", "Voltar", "Volver")}
           </button>
         </div>
-      ) : page.section === "carts" ? (
-        <Carts {...props} key={page.section} data={data} api={api} />
-      ) : page.section === "supplies" ? (
-        <Supplies {...props} key={page.section} data={data} api={api} />
-      ) : page.section === "supplier-members" ? (
+      ) : section === "carts" ? (
+        <Carts {...props} key={section} data={data} api={api} />
+      ) : section === "supplies" ? (
+        <Supplies {...props} key={section} data={data} api={api} />
+      ) : section === "supplier-members" ? (
         isSupplierFormView ? (
           <SuppliersMembersForm
             {...props}
@@ -521,7 +561,7 @@ export function Setup(props: SetupProps) {
           />
         )
       ) : (
-        <Team {...props} key={page.section} data={data} api={api} />
+        <Team {...props} key={section} data={data} api={api} />
       )}
     </div>
   );
