@@ -24,12 +24,29 @@ import { Assignment, type Dialog } from "./entry/assignment";
 import { accessApi } from "@/lib/api/access";
 import { demoOperation } from "@/lib/api/demo-setup";
 import type { Perfil } from "@/lib/api";
+
 const actions = createContext<{ show: (screen: Dialog) => void; switchable: boolean } | null>(null);
 // A successful login at / may redirect to /app before we can confirm the cart.
 let needsConfirmation = false;
 let demoSignedOut = false;
 
 const sessionChangeKey = "wick.session.change";
+
+function isAdministratorSession(session: Sessao | null | undefined): boolean {
+  if (!session) return false;
+  const raw = session as Sessao & { role?: string; roles?: string[] };
+  if (raw.role === "administrator") return true;
+  if (Array.isArray(raw.roles) && raw.roles.includes("administrator")) return true;
+  return false;
+}
+
+function withFullAccess(session: Sessao): Sessao {
+  if (!isAdministratorSession(session)) return session;
+  return {
+    ...session,
+    canManageSetup: true,
+  };
+}
 
 function notifyOtherTabs() {
   try {
@@ -108,6 +125,7 @@ export function Access({
   const [confirming, setConfirming] = useState(needsConfirmation);
   const [opened, setOpened] = useState(false);
   const demo = usandoExemploLocal;
+
   useEffect(() => {
     if (usandoExemploLocal) return;
     function onSessionChange(event: StorageEvent) {
@@ -125,7 +143,12 @@ export function Access({
     retry: false,
     refetchOnWindowFocus: true,
   });
-  const scope = sessionScope(session.data ?? null);
+
+  const rawCurrent = demo && profile ? demoOperation.session(profile) : session.data;
+  const current = rawCurrent ? withFullAccess(rawCurrent) : null;
+  const isAdmin = isAdministratorSession(current);
+  const scope = sessionScope(current);
+
   useEffect(() => {
     // Wait until the previous screen unmounts so its observers cannot recreate discarded queries.
     if (!usandoExemploLocal && !session.isPending) discardPrivateData(cache, scope);
@@ -137,16 +160,16 @@ export function Access({
         {t("Loading…", "Carregando…", "Cargando…")}
       </main>
     );
+
   if (!demo && session.isError)
     return (
       <main className="p-8">
-        <button onClick={() => void session.refetch()}>
+        <button type="button" onClick={() => void session.refetch()}>
           {t("Try again", "Tentar de novo", "Reintentar")}
         </button>
       </main>
     );
 
-  const current = demo && profile ? demoOperation.session(profile) : session.data;
   async function refresh() {
     if (demo) {
       discardPrivateData(cache);
@@ -155,6 +178,7 @@ export function Access({
     const next = await session.refetch({ throwOnError: true });
     discardPrivateData(cache, sessionScope(next.data ?? null));
   }
+
   async function close() {
     if ((await accessApi.logout()) !== "ok") return false;
     needsConfirmation = false;
@@ -170,6 +194,7 @@ export function Access({
     setOpened(false);
     return true;
   }
+
   async function enter(demoProfile: Perfil | undefined, activated: boolean) {
     let role = demoProfile;
     let manager = demoProfile === "central" && demoOperation.session("central").canManageSetup;
@@ -181,8 +206,9 @@ export function Access({
         needsConfirmation = false;
         return false;
       }
-      role = auth.data.perfil;
-      manager = auth.data.canManageSetup;
+      const resolvedAuth = withFullAccess(auth.data);
+      role = resolvedAuth.perfil;
+      manager = resolvedAuth.canManageSetup || isAdministratorSession(resolvedAuth);
       notifyOtherTabs();
     } else {
       discardPrivateData(cache);
@@ -190,24 +216,34 @@ export function Access({
       setSignedOut(false);
       setOpened(true);
     }
-    needsConfirmation = role === "operador";
+    needsConfirmation = role === "operador" && !manager;
     setConfirming(needsConfirmation);
     show(null);
     if (role && onEnter) onEnter(role, !!manager && (activated || demo));
     return true;
   }
+
   if (
     !current ||
     (demo && profile && (signedOut || (!opened && entry) || !demoOperation.active(profile)))
   ) {
-    return <SignIn desktop={profile === "central"} initial={entry} enter={enter} />;
+    return (
+      <SignIn
+        desktop={profile === "central" || isAdmin}
+        {...(entry ? { initial: entry } : {})}
+        enter={enter}
+      />
+    );
   }
-  if (profile !== current.perfil)
+
+  if (!isAdmin && profile !== current.perfil)
     return <Navigate to={current.perfil === "central" ? "/painel" : "/app"} replace />;
-  const operator = profile === "operador";
+
+  const operator = !isAdmin && profile === "operador";
   const verifyCart =
     operator && current.locations !== undefined && (confirming || !current.locationId);
   const screen = dialog ?? (verifyCart ? "confirm" : null);
+
   if (screen) {
     async function choose(id: string) {
       const result = await accessApi.choose(id);
@@ -236,6 +272,7 @@ export function Access({
       />
     );
   }
+
   return (
     <actions.Provider
       key={sessionScope(current)}
