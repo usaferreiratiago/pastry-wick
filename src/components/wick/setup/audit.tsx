@@ -7,6 +7,7 @@ import {
   Hash,
   LockKeyhole,
   Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   ShieldAlert,
@@ -32,12 +33,15 @@ const AUDIT_ACTIONS: readonly AuditAction[] = [
   "LOGOUT",
 ];
 
-const AUDIT_ENTITIES: readonly AuditEntity[] = [
+type ExtendedAuditEntity = AuditEntity | "criminal-records";
+
+const AUDIT_ENTITIES: readonly ExtendedAuditEntity[] = [
   "overview",
   "carts",
   "supplies",
   "team",
   "supplier-members",
+  "criminal-records",
   "chat",
   "audit",
   "orders",
@@ -59,13 +63,14 @@ function actionLabel(action: AuditAction): string {
   return map[action] ?? action;
 }
 
-function entityLabelName(entity: AuditEntity): string {
-  const map: Record<AuditEntity, string> = {
+function entityLabelName(entity: ExtendedAuditEntity): string {
+  const map: Record<ExtendedAuditEntity, string> = {
     overview: t("Overview", "Visão geral", "Resumen"),
     carts: t("Carts", "Carrinhos", "Carritos"),
     supplies: t("Supplies", "Insumos", "Insumos"),
     team: t("Team", "Equipe", "Equipo"),
     "supplier-members": t("Suppliers", "Fornecedores", "Proveedores"),
+    "criminal-records": t("Criminal records", "Antecedentes / BNMP", "Antecedentes / BNMP"),
     chat: t("Chat", "Chat", "Chat"),
     audit: t("Audit log", "Auditoria", "Auditoría"),
     orders: t("Orders", "Pedidos", "Pedidos"),
@@ -137,29 +142,34 @@ export function Audit({
   const [events, setEvents] = useState<AuditEvent[]>(() => externalEvents ?? readAuditEvents());
   const [search, setSearch] = useState("");
   const [actionFilter, setActionFilter] = useState<"ALL" | AuditAction>("ALL");
-  const [entityFilter, setEntityFilter] = useState<"ALL" | AuditEntity>("ALL");
+  const [entityFilter, setEntityFilter] = useState<"ALL" | ExtendedAuditEntity>("ALL");
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
 
-  useEffect(() => {
+  const syncEvents = useCallback(() => {
     if (externalEvents) {
       setEvents(externalEvents);
       return;
     }
-    const sync = () => setEvents(readAuditEvents());
-    sync();
-    window.addEventListener("wick:audit-updated", sync);
-    window.addEventListener("storage", sync);
-    return () => {
-      window.removeEventListener("wick:audit-updated", sync);
-      window.removeEventListener("storage", sync);
-    };
+    setEvents(readAuditEvents());
   }, [externalEvents]);
+
+  useEffect(() => {
+    syncEvents();
+    if (externalEvents) return;
+    window.addEventListener("wick:audit-updated", syncEvents);
+    window.addEventListener("storage", syncEvents);
+    return () => {
+      window.removeEventListener("wick:audit-updated", syncEvents);
+      window.removeEventListener("storage", syncEvents);
+    };
+  }, [externalEvents, syncEvents]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return events.filter((ev) => {
+      const evEntity = ev.entity as ExtendedAuditEntity;
       if (actionFilter !== "ALL" && ev.action !== actionFilter) return false;
-      if (entityFilter !== "ALL" && ev.entity !== entityFilter) return false;
+      if (entityFilter !== "ALL" && evEntity !== entityFilter) return false;
       if (!q) return true;
       const haystack = [
         ev.id,
@@ -171,7 +181,7 @@ export function Audit({
         ev.requestId ?? "",
         ev.ipAddress ?? "",
         actionLabel(ev.action),
-        entityLabelName(ev.entity),
+        entityLabelName(evEntity),
       ]
         .join(" ")
         .toLowerCase();
@@ -334,7 +344,7 @@ export function Audit({
 
         <select
           value={entityFilter}
-          onChange={(e) => setEntityFilter(e.currentTarget.value as "ALL" | AuditEntity)}
+          onChange={(e) => setEntityFilter(e.currentTarget.value as "ALL" | ExtendedAuditEntity)}
           aria-label={t("Filter by entity", "Filtrar por entidade", "Filtrar por entidad")}
           className="rounded-lg border bg-background px-3 py-2.5 text-sm"
         >
@@ -347,6 +357,13 @@ export function Audit({
             </option>
           ))}
         </select>
+
+        {!externalEvents && (
+          <button type="button" className="cw-button text-xs" onClick={syncEvents}>
+            <RefreshCw size={15} />
+            {t("Refresh", "Atualizar", "Actualizar")}
+          </button>
+        )}
 
         <button type="button" className="cw-button text-xs" onClick={exportCsv}>
           <Download size={15} />
@@ -381,27 +398,30 @@ export function Audit({
             </>
           }
         >
-          {filtered.map((ev) => (
-            <LedgerRow
-              key={ev.id}
-              title={ev.entityLabel}
-              copy={`${actionLabel(ev.action)} · ${ev.actorName} (${roleLabel(ev.actorRole)})`}
-              visual={
-                <span className="cw-circle cw-yellow">
-                  <AuditActionIcon action={ev.action} />
-                </span>
-              }
-              secondary={
-                <span className="block text-left">
-                  <strong className="block text-xs">{entityLabelName(ev.entity)}</strong>
-                  <small className="text-muted-foreground">{formatDateTime(ev.timestamp)}</small>
-                </span>
-              }
-              status={<AuditActionBadge action={ev.action} />}
-              selected={selected?.id === ev.id}
-              select={() => setSelectedId(ev.id)}
-            />
-          ))}
+          {filtered.map((ev) => {
+            const evEntity = ev.entity as ExtendedAuditEntity;
+            return (
+              <LedgerRow
+                key={ev.id}
+                title={ev.entityLabel}
+                copy={`${actionLabel(ev.action)} · ${ev.actorName} (${roleLabel(ev.actorRole)})`}
+                visual={
+                  <span className="cw-circle cw-yellow">
+                    <AuditActionIcon action={ev.action} />
+                  </span>
+                }
+                secondary={
+                  <span className="block text-left">
+                    <strong className="block text-xs">{entityLabelName(evEntity)}</strong>
+                    <small className="text-muted-foreground">{formatDateTime(ev.timestamp)}</small>
+                  </span>
+                }
+                status={<AuditActionBadge action={ev.action} />}
+                selected={selected?.id === ev.id}
+                select={() => setSelectedId(ev.id)}
+              />
+            );
+          })}
         </Ledger>
 
         <aside className="cw-card ws-panel ws-preview">
@@ -431,7 +451,7 @@ export function Audit({
                 <Row
                   visual={<Hash size={17} />}
                   title={t("Entity & ID", "Entidade e ID", "Entidad e ID")}
-                  copy={`${entityLabelName(selected.entity)} · ${selected.entityId}`}
+                  copy={`${entityLabelName(selected.entity as ExtendedAuditEntity)} · ${selected.entityId}`}
                 />
                 {selected.ipAddress && (
                   <Row

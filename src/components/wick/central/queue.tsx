@@ -9,6 +9,7 @@ import {
   ChevronRight,
   CircleHelp,
   Clock3,
+  FileSearch,
   History,
   Inbox,
   ListFilter,
@@ -65,7 +66,7 @@ export type Filters = {
   priority: string;
 };
 
-export type ExtendedSetupSection = SetupSection;
+export type ExtendedSetupSection = SetupSection | "criminal-records";
 
 function stripAccents(value: string) {
   return value
@@ -190,6 +191,8 @@ export function Menu({
   const actorRole: AccessRole =
     (session as unknown as { role?: AccessRole }).role ?? "administrator";
   const caps = roleCapabilities(actorRole);
+  const canCriminalRecords =
+    actorRole === "administrator" || actorRole === "manager" || Boolean(caps.audit);
 
   const locations = useMemo(
     () =>
@@ -276,6 +279,16 @@ export function Menu({
               {sectionName(name)}
             </button>
           ))}
+          {canCriminalRecords && (
+            <button
+              type="button"
+              aria-current={setup === "criminal-records" ? "page" : undefined}
+              onClick={() => openSetup("criminal-records" as SetupSection)}
+            >
+              <FileSearch size={20} />
+              {t("Criminal records", "Antecedentes / BNMP", "Antecedentes / BNMP")}
+            </button>
+          )}
           {caps.audit && (
             <button
               type="button"

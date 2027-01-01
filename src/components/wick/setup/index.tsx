@@ -3,6 +3,7 @@ import {
   Boxes,
   CalendarDays,
   ChevronRight,
+  FileSearch,
   Inbox,
   LayoutDashboard,
   MessageSquare,
@@ -23,6 +24,7 @@ import { ListaCarregando, mensagemDeErro } from "../estados-de-lista";
 import { Audit } from "./audit";
 import { Carts } from "./carts";
 import { Chat } from "./chat";
+import { CriminalRecords } from "./criminalrecords";
 import {
   cartTitle,
   pageTitle,
@@ -321,6 +323,8 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
   const actorRole: AccessRole =
     (session as unknown as { role?: AccessRole }).role ?? "administrator";
   const caps = roleCapabilities(actorRole);
+  const canCriminalRecords =
+    actorRole === "administrator" || actorRole === "manager" || Boolean(caps.audit);
 
   const steps = [
     [
@@ -378,6 +382,20 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
               "Chats directos y grupos por estado con fotos y confirmación de lectura.",
             ),
             () => go({ section: "chat" }),
+          ] as const,
+        ]
+      : []),
+    ...(canCriminalRecords
+      ? [
+          [
+            FileSearch,
+            t("Criminal records & BNMP", "Antecedentes criminais e BNMP", "Antecedentes y BNMP"),
+            t(
+              "Check CPF warrants and save results in the database (Manager & Administrator only).",
+              "Consulte mandados por CPF e salve no banco (exclusivo Manager e Administrator).",
+              "Consulta órdenes por CPF y guarda en BD (Manager y Administrator).",
+            ),
+            () => go({ section: "criminal-records" as SetupProps["page"]["section"] }),
           ] as const,
         ]
       : []),
@@ -456,7 +474,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
 
 export function Setup(props: SetupProps) {
   const { page, go, session } = props;
-  const section = page.section;
+  const section = page.section as string;
   const heading = useRef<HTMLHeadingElement>(null);
   const api = useSetup();
   const { query } = api;
@@ -486,6 +504,7 @@ export function Setup(props: SetupProps) {
     section === "overview" ||
     section === "audit" ||
     section === "chat" ||
+    section === "criminal-records" ||
     (section === "team"
       ? (data?.members.some((r) => r.id === page.id) ?? false)
       : section === "supplier-members"
@@ -512,7 +531,9 @@ export function Setup(props: SetupProps) {
       ? t("Audit log", "Auditoria do sistema", "Auditoría del sistema")
       : section === "chat"
         ? t("Chat", "Chat", "Chat")
-        : pageTitle(page, data);
+        : section === "criminal-records"
+          ? t("Criminal records & BNMP", "Antecedentes criminais e BNMP", "Antecedentes y BNMP")
+          : pageTitle(page, data);
 
   return (
     <div className="ws-setup">
@@ -550,6 +571,8 @@ export function Setup(props: SetupProps) {
         <Audit session={session} go={go} />
       ) : section === "chat" ? (
         <Chat session={session} />
+      ) : section === "criminal-records" ? (
+        <CriminalRecords session={session} go={go} />
       ) : query.isPending ? (
         <ListaCarregando />
       ) : !data ? null : !hasRecord ? (
