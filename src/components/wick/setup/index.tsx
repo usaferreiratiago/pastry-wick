@@ -11,6 +11,7 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Store,
   Truck,
   UserPlus,
@@ -25,6 +26,7 @@ import { Audit } from "./audit";
 import { Carts } from "./carts";
 import { Chat } from "./chat";
 import { CriminalRecords } from "./criminalrecords";
+import { InformationCart, type CartTargetInput } from "./informationcart";
 import {
   cartTitle,
   pageTitle,
@@ -338,6 +340,16 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
       () => go({ section: "carts", view: "new" }),
     ],
     [
+      Sparkles,
+      t("Cart compliance & MCP", "Regularização do carrinho (MCP)", "Regularización (MCP)"),
+      t(
+        "Resolve agencies, addresses, phones and steps in registered languages, cached by city & state.",
+        "Consulte órgãos, endereços, telefones e passos nos idiomas do sistema, salvos por cidade/UF.",
+        "Resuelve entidades, direcciones, teléfonos y pasos por ciudad/estado.",
+      ),
+      () => go({ section: "cart-regulations" as SetupProps["page"]["section"] }),
+    ],
+    [
       Boxes,
       t("Add a supply", "Adicionar um insumo", "Añadir un insumo"),
       t(
@@ -499,12 +511,27 @@ export function Setup(props: SetupProps) {
     return Array.from(byId.values());
   }, [data, localSupplierContacts]);
 
+  const targetCart = useMemo<CartTargetInput | undefined>(() => {
+    if (!page.id || !data?.carts) return undefined;
+    const found = data.carts.find((c) => c.id === page.id);
+    if (!found) return undefined;
+    const extCart = found as typeof found & { state?: string; uf?: string };
+    return {
+      cartId: found.id,
+      cartName: cartTitle(found),
+      address: [found.street, found.number, found.district].filter(Boolean).join(", "),
+      city: found.city ?? "",
+      state: (extCart.state ?? extCart.uf ?? "").toUpperCase(),
+    };
+  }, [data?.carts, page.id]);
+
   const hasRecord =
     !page.id ||
     section === "overview" ||
     section === "audit" ||
     section === "chat" ||
     section === "criminal-records" ||
+    section === "cart-regulations" ||
     (section === "team"
       ? (data?.members.some((r) => r.id === page.id) ?? false)
       : section === "supplier-members"
@@ -533,7 +560,13 @@ export function Setup(props: SetupProps) {
         ? t("Chat", "Chat", "Chat")
         : section === "criminal-records"
           ? t("Criminal records & BNMP", "Antecedentes criminais e BNMP", "Antecedentes y BNMP")
-          : pageTitle(page, data);
+          : section === "cart-regulations"
+            ? t(
+                "Cart compliance & MCP",
+                "Regularização do carrinho (MCP)",
+                "Regularización del carrito (MCP)",
+              )
+            : pageTitle(page, data);
 
   return (
     <div className="ws-setup">
@@ -573,6 +606,8 @@ export function Setup(props: SetupProps) {
         <Chat session={session} />
       ) : section === "criminal-records" ? (
         <CriminalRecords session={session} go={go} />
+      ) : section === "cart-regulations" ? (
+        <InformationCart session={session} go={go} {...(targetCart ? { cart: targetCart } : {})} />
       ) : query.isPending ? (
         <ListaCarregando />
       ) : !data ? null : !hasRecord ? (

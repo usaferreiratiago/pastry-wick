@@ -18,6 +18,7 @@ import {
   PackageOpen,
   Search,
   ShieldAlert,
+  Sparkles,
   Truck,
   X,
 } from "lucide-react";
@@ -66,7 +67,7 @@ export type Filters = {
   priority: string;
 };
 
-export type ExtendedSetupSection = SetupSection | "criminal-records";
+export type ExtendedSetupSection = SetupSection | "criminal-records" | "cart-regulations";
 
 function stripAccents(value: string) {
   return value
@@ -279,6 +280,14 @@ export function Menu({
               {sectionName(name)}
             </button>
           ))}
+          <button
+            type="button"
+            aria-current={setup === "cart-regulations" ? "page" : undefined}
+            onClick={() => openSetup("cart-regulations" as SetupSection)}
+          >
+            <Sparkles size={20} />
+            {t("Cart compliance", "Regularização (MCP)", "Regularización (MCP)")}
+          </button>
           {canCriminalRecords && (
             <button
               type="button"

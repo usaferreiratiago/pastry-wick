@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { getLocale, t } from "@/lib/i18n";
 import { initials } from "../central/presentation";
 import { ListaCarregando, mensagemDeErro } from "../estados-de-lista";
+import { buildRegionKey } from "./informationcart-utils";
 import type { Controls } from "./model";
 import { Badge, Banner, Ledger, LedgerRow, PanelTitle, Row } from "./shared";
 
@@ -89,19 +90,6 @@ export interface InformationCartProps extends Pick<Controls, "session" | "go"> {
 const STORAGE_KEY = "wick:cart-regulations-cache:v1";
 const DEFAULT_MCP_URL = "mcp://wick-cart-compliance/regulations";
 const ALL_LOCALES: SupportedLocale[] = ["pt", "en", "es"];
-
-function normalizeKeyPart(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
-export function buildRegionKey(city: string, state: string): string {
-  return `${normalizeKeyPart(city)}|${normalizeKeyPart(state)}`;
-}
 
 function resolveActiveLocale(): SupportedLocale {
   const loc = getLocale().toLowerCase();
