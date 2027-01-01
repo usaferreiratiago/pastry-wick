@@ -35,7 +35,6 @@ export type SupplierMember = Member &
     supplierId?: string;
     phone?: string;
     pixKey?: string;
-    cnpj?: string;
     notes?: string;
   };
 
@@ -44,7 +43,6 @@ export type SupplierMemberInput = MemberInput &
     supplierId?: string;
     phone?: string;
     pixKey?: string;
-    cnpj?: string;
     notes?: string;
   };
 
@@ -58,66 +56,8 @@ type SupplierMemberDraft = SupplierMemberInput;
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
-function digitsOnly(value: string): string {
-  return value.replace(/\D+/g, "");
-}
-
-function formatCnpj(value: string): string {
-  const digits = digitsOnly(value).slice(0, 14);
-  return digits
-    .replace(/^(\d{2})(\d)/, "$1.$2")
-    .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
-    .replace(/\.(\d{3})(\d)/, ".$1/$2")
-    .replace(/(\d{4})(\d{1,2})$/, "$1-$2");
-}
-
-function isValidCnpj(value: string): boolean {
-  const digits = digitsOnly(value);
-  if (digits.length !== 14 || /^(\d)\1{13}$/.test(digits)) return false;
-
-  const calcDigit = (base: string, weights: readonly number[]): number => {
-    let sum = 0;
-    for (let i = 0; i < weights.length; i++) {
-      sum += Number(base[i]) * (weights[i] ?? 0);
-    }
-    const remainder = sum % 11;
-    return remainder < 2 ? 0 : 11 - remainder;
-  };
-
-  const weights1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] as const;
-  const weights2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] as const;
-
-  const d1 = calcDigit(digits.slice(0, 12), weights1);
-  if (d1 !== Number(digits[12])) return false;
-
-  const d2 = calcDigit(digits.slice(0, 13), weights2);
-  return d2 === Number(digits[13]);
-}
-
-function formatCpfOrCnpj(value: string): string {
-  const digits = digitsOnly(value);
-  if (digits.length > 11) {
-    return formatCnpj(digits);
-  }
-  return formatCpf(digits);
-}
-
-function isValidCpfOrCnpj(value: string): boolean {
-  const digits = digitsOnly(value);
-  if (digits.length === 11) return isValidCpf(digits);
-  if (digits.length === 14) return isValidCnpj(digits);
-  return false;
-}
-
-function taxIdKindLabel(value: string): "CPF" | "CNPJ" | "CPF / CNPJ" {
-  const digits = digitsOnly(value);
-  if (digits.length === 14) return "CNPJ";
-  if (digits.length === 11) return "CPF";
-  return "CPF / CNPJ";
-}
-
 function formatPhone(value: string): string {
-  const digits = digitsOnly(value).slice(0, 11);
+  const digits = value.replace(/\D/g, "").slice(0, 11);
   if (!digits) return "";
   if (digits.length <= 2) return `(${digits}`;
   if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
@@ -253,11 +193,9 @@ export function SuppliersMembersForm({
 
   const [draft, setDraft] = useState<SupplierMemberDraft>(() => {
     const ext = (person ?? {}) as SupplierMemberDraft;
-    const initialCountry: TaxIdCountry =
-      ext.taxIdCountry ?? (ext.ssn && !ext.cpf && !ext.cnpj ? "OTHER" : "BR");
+    const initialCountry: TaxIdCountry = ext.taxIdCountry ?? (ext.ssn && !ext.cpf ? "OTHER" : "BR");
     const defaultSupplierId =
       ext.supplierId ?? supplierId ?? suppliers.find((s) => s.active !== false)?.id ?? "";
-    const rawTaxDoc = ext.cnpj || ext.cpf || "";
 
     return person
       ? {
@@ -265,8 +203,7 @@ export function SuppliersMembersForm({
           supplierId: defaultSupplierId,
           locationIds: person.locationIds.filter((id) => locations.some((c) => c.id === id)),
           taxIdCountry: initialCountry,
-          cpf: formatCpfOrCnpj(rawTaxDoc),
-          cnpj: digitsOnly(rawTaxDoc).length > 11 ? formatCnpj(rawTaxDoc) : "",
+          cpf: formatCpf(ext.cpf ?? ""),
           ssn: formatSsn(ext.ssn ?? ""),
           pixKey: ext.pixKey ?? "",
           phone: formatPhone(ext.phone ?? ""),
@@ -282,7 +219,6 @@ export function SuppliersMembersForm({
           supplierId: defaultSupplierId,
           taxIdCountry: "BR",
           cpf: "",
-          cnpj: "",
           ssn: "",
           pixKey: "",
           phone: "",
@@ -363,14 +299,13 @@ export function SuppliersMembersForm({
       );
     }
 
-    const rawBrDoc = draft.cpf || draft.cnpj || "";
     if (isBrazil) {
-      if (!isValidCpfOrCnpj(rawBrDoc)) {
+      if (!isValidCpf(draft.cpf ?? "")) {
         throw new Error(
           t(
-            "Enter a valid Brazilian CPF or CNPJ.",
-            "Informe um CPF ou CNPJ brasileiro válido.",
-            "Ingresa un CPF o CNPJ brasileño válido.",
+            "Enter a valid Brazilian CPF.",
+            "Informe um CPF brasileiro válido.",
+            "Ingresa un CPF brasileño válido.",
           ),
         );
       }
@@ -394,9 +329,6 @@ export function SuppliersMembersForm({
       );
     }
 
-    const formattedBrDoc = isBrazil ? formatCpfOrCnpj(rawBrDoc) : "";
-    const isCnpj = digitsOnly(formattedBrDoc).length === 14;
-
     const payload: SupplierMemberDraft = {
       ...draft,
       email: draft.email.trim(),
@@ -405,8 +337,7 @@ export function SuppliersMembersForm({
       phone: formatPhone(draft.phone ?? ""),
       locationIds: operator ? selected.map((cart) => cart.id) : [],
       taxIdCountry: isBrazil ? "BR" : "OTHER",
-      cpf: isBrazil ? formattedBrDoc : "",
-      cnpj: isBrazil && isCnpj ? formattedBrDoc : "",
+      cpf: isBrazil ? formatCpf(draft.cpf ?? "") : "",
       ssn: !isBrazil ? formatSsn(draft.ssn ?? "") : "",
       pixKey: isBrazil ? (draft.pixKey ?? "").trim() : "",
       notes: (draft.notes ?? "").trim(),
@@ -427,8 +358,6 @@ export function SuppliersMembersForm({
     if (person) go({ section: "supplies", view: "detail", id: saved.id });
     else await invite(saved);
   }
-
-  const currentBrDoc = draft.cpf || draft.cnpj || "";
 
   return (
     <div className="ws-columns">
@@ -565,9 +494,7 @@ export function SuppliersMembersForm({
               })
             }
           >
-            <option value="BR">
-              {t("Brazil (CPF or CNPJ)", "Brasil (CPF ou CNPJ)", "Brasil (CPF o CNPJ)")}
-            </option>
+            <option value="BR">{t("Brazil (CPF)", "Brasil (CPF)", "Brasil (CPF)")}</option>
             <option value="OTHER">
               {t(
                 "Other countries (Social Security)",
@@ -582,34 +509,22 @@ export function SuppliersMembersForm({
           <>
             <Field
               icon={FileText}
-              label={t(
-                "CPF or CNPJ (required)",
-                "CPF ou CNPJ (obrigatório)",
-                "CPF o CNPJ (obligatorio)",
-              )}
+              label={t("CPF (required)", "CPF (obrigatório)", "CPF (obligatorio)")}
               required
               inputMode="numeric"
-              maxLength={18}
-              placeholder="000.000.000-00 / 00.000.000/0000-00"
-              value={currentBrDoc}
-              onChange={(e) => {
-                const formatted = formatCpfOrCnpj(e.currentTarget.value);
-                const isCnpj = digitsOnly(formatted).length > 11;
-                setDraft({
-                  ...draft,
-                  cpf: formatted,
-                  cnpj: isCnpj ? formatted : "",
-                });
-              }}
+              maxLength={14}
+              placeholder="000.000.000-00"
+              value={draft.cpf ?? ""}
+              onChange={(e) => setDraft({ ...draft, cpf: formatCpf(e.currentTarget.value) })}
             />
             <Field
               icon={QrCode}
               label={t("PIX key", "Chave PIX", "Clave PIX")}
               maxLength={140}
               placeholder={t(
-                "CPF, CNPJ, email, phone or random key",
-                "CPF, CNPJ, e-mail, telefone ou chave aleatória",
-                "CPF, CNPJ, correo, teléfono o clave aleatoria",
+                "CPF, email, phone or random key",
+                "CPF, e-mail, telefone ou chave aleatória",
+                "CPF, correo, teléfono o clave aleatoria",
               )}
               value={draft.pixKey ?? ""}
               onChange={(e) => setDraft({ ...draft, pixKey: e.currentTarget.value })}
@@ -745,7 +660,7 @@ export function SuppliersMembersForm({
             )}
             <small className="block truncate text-muted-foreground">
               {isBrazil
-                ? `${taxIdKindLabel(currentBrDoc)}: ${currentBrDoc || "—"}`
+                ? `${t("CPF", "CPF", "CPF")}: ${draft.cpf || "—"}`
                 : `${t("Social Security", "Social Security", "Social Security")}: ${draft.ssn || "—"}`}
             </small>
             {isBrazil && draft.pixKey?.trim() && (
