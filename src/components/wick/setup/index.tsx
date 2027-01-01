@@ -77,6 +77,25 @@ function SupplierStatusBadge({ status }: { status: SupplierContactStatus }) {
   );
 }
 
+function toSupplierMember(record: unknown): SupplierMember | null {
+  if (!record || typeof record !== "object") return null;
+  const r = record as Partial<SupplierMember>;
+  if (typeof r.id !== "string" || typeof r.fullName !== "string") return null;
+  return {
+    id: r.id,
+    fullName: r.fullName,
+    email: typeof r.email === "string" ? r.email : "",
+    role: r.role ?? "operator",
+    status: r.status ?? "ACTIVE",
+    locationIds: Array.isArray(r.locationIds) ? r.locationIds : [],
+    ...(typeof r.phone === "string" ? { phone: r.phone } : {}),
+    ...(typeof r.cpf === "string" ? { cpf: r.cpf } : {}),
+    ...(typeof r.cnpj === "string" ? { cnpj: r.cnpj } : {}),
+    ...(typeof r.pixKey === "string" ? { pixKey: r.pixKey } : {}),
+    ...(typeof r.avatarUrl === "string" ? { avatarUrl: r.avatarUrl } : {}),
+  };
+}
+
 function SupplierMembersHub({
   props,
   contacts,
@@ -452,11 +471,12 @@ export function Setup(props: SetupProps) {
 
   const supplierContacts = useMemo(() => {
     const extData = data as SetupDataWithSupplierContacts | undefined;
-    const remoteContacts = (extData?.supplierContacts ??
-      extData?.supplierMembers ??
-      []) as unknown as SupplierMember[];
+    const rawContacts = extData?.supplierContacts ?? extData?.supplierMembers ?? [];
     const byId = new Map<string, SupplierMember>();
-    for (const item of remoteContacts) byId.set(item.id, item);
+    for (const raw of rawContacts) {
+      const item = toSupplierMember(raw);
+      if (item) byId.set(item.id, item);
+    }
     for (const item of localSupplierContacts) byId.set(item.id, item);
     return Array.from(byId.values());
   }, [data, localSupplierContacts]);
@@ -470,7 +490,9 @@ export function Setup(props: SetupProps) {
       ? (data?.members.some((r) => r.id === page.id) ?? false)
       : section === "supplier-members"
         ? supplierContacts.some((r) => r.id === page.id)
-        : (data?.[section].some((r) => r.id === page.id) ?? false));
+        : section === "carts"
+          ? (data?.carts.some((r) => r.id === page.id) ?? false)
+          : (data?.supplies.some((r) => r.id === page.id) ?? false));
 
   const refresh = t("Refresh setup", "Atualizar cadastros", "Actualizar datos");
 
