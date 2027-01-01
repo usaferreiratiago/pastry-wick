@@ -371,7 +371,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
     ],
     [
       Truck,
-      t("Grant access", "Liberar acesso", "Dar acceso"),
+      t("Grant access supplier", "Liberar acesso ao fornecedor", "Dar acceso al proveedor"),
       t(
         "Members Suppliers and access — manage supplier contacts, CPF, optional alphanumeric CNPJ and PIX.",
         "Membros fornecedores e acessos — cadastre contatos, CPF, CNPJ alfanumérico opcional e PIX.",

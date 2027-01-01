@@ -6,6 +6,7 @@ import {
   Database,
   ExternalLink,
   Globe,
+  LockKeyhole,
   MapPin,
   Phone,
   RefreshCw,
@@ -20,7 +21,7 @@ import { getLocale, t } from "@/lib/i18n";
 import { initials } from "../central/presentation";
 import { ListaCarregando, mensagemDeErro } from "../estados-de-lista";
 import { buildRegionKey } from "./informationcart-utils";
-import type { Controls } from "./model";
+import { roleLabel, type AccessRole, type Controls } from "./model";
 import { Badge, Banner, Ledger, LedgerRow, PanelTitle, Row } from "./shared";
 
 export type SupportedLocale = "en" | "pt" | "es";
@@ -90,6 +91,19 @@ export interface InformationCartProps extends Pick<Controls, "session" | "go"> {
 const STORAGE_KEY = "wick:cart-regulations-cache:v1";
 const DEFAULT_MCP_URL = "mcp://wick-cart-compliance/regulations";
 const ALL_LOCALES: SupportedLocale[] = ["pt", "en", "es"];
+
+function resolveSessionRole(session: Controls["session"]): AccessRole {
+  const role = (session as unknown as { role?: AccessRole }).role;
+  if (
+    role === "administrator" ||
+    role === "manager" ||
+    role === "dispatch" ||
+    role === "operator"
+  ) {
+    return role;
+  }
+  return "operator";
+}
 
 function resolveActiveLocale(): SupportedLocale {
   const loc = getLocale().toLowerCase();
@@ -279,6 +293,7 @@ function buildFallbackMcpRegulation(req: McpGenerateRequest): CartRegulationReco
 
 export function InformationCart({
   session,
+  go,
   cart,
   locales = ALL_LOCALES,
   mcpServerUrl = DEFAULT_MCP_URL,
@@ -288,6 +303,9 @@ export function InformationCart({
   onSaveRegulation,
   onRegionResolved,
 }: InformationCartProps) {
+  const actorRole = resolveSessionRole(session);
+  const canManageCompliance = actorRole === "manager" || actorRole === "administrator";
+
   const activeLocales = useMemo<SupportedLocale[]>(() => {
     const valid = locales.filter((l): l is SupportedLocale => ALL_LOCALES.includes(l));
     return valid.length ? Array.from(new Set(valid)) : ALL_LOCALES;
@@ -321,6 +339,7 @@ export function InformationCart({
 
   const syncRecords = useCallback(
     async (targetCity?: string, targetState?: string) => {
+      if (!canManageCompliance) return;
       setLoading(true);
       setError("");
       try {
@@ -348,20 +367,32 @@ export function InformationCart({
         setLoading(false);
       }
     },
-    [onFetchRegulations],
+    [canManageCompliance, onFetchRegulations],
   );
 
   useEffect(() => {
+    if (!canManageCompliance) return;
     if (externalRecords) {
       setRecords(externalRecords);
       writeLocalCache(externalRecords);
       return;
     }
     void syncRecords();
-  }, [externalRecords, syncRecords]);
+  }, [canManageCompliance, externalRecords, syncRecords]);
 
   const resolveForCart = useCallback(
     async (input: { address: string; city: string; state: string; forceAi?: boolean }) => {
+      if (!canManageCompliance) {
+        setError(
+          t(
+            "Only Manager and Administrator can access cart compliance.",
+            "Somente Manager e Administrator podem acessar a regularização.",
+            "Solo Manager y Administrator pueden acceder.",
+          ),
+        );
+        return;
+      }
+
       const cleanCity = input.city.trim();
       const cleanState = input.state.trim().toUpperCase();
       const cleanAddress = input.address.trim();
@@ -466,6 +497,7 @@ export function InformationCart({
     },
     [
       activeLocales,
+      canManageCompliance,
       cart?.cartId,
       cart?.cartName,
       mcpServerUrl,
@@ -476,8 +508,8 @@ export function InformationCart({
     ],
   );
 
-  // Ao abrir com um carrinho já informado, resolve automaticamente (usando cache da cidade/UF se existir)
   useEffect(() => {
+    if (!canManageCompliance) return;
     if (!cart?.city || !cart?.state) return;
     const key = buildRegionKey(cart.city, cart.state);
     if (records.some((r) => r.regionKey === key)) return;
@@ -486,7 +518,7 @@ export function InformationCart({
       city: cart.city,
       state: cart.state,
     });
-  }, [cart, records, resolveForCart]);
+  }, [canManageCompliance, cart, records, resolveForCart]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -505,7 +537,7 @@ export function InformationCart({
   );
 
   const handleSaveManual = useCallback(async () => {
-    if (!selected) return;
+    if (!canManageCompliance || !selected) return;
     setSaving(true);
     setError("");
     try {
@@ -524,13 +556,50 @@ export function InformationCart({
     } finally {
       setSaving(false);
     }
-  }, [onSaveRegulation, records, selected]);
+  }, [canManageCompliance, onSaveRegulation, records, selected]);
 
   const copyAgencyInfo = useCallback((agency: CompetentAgency) => {
     const text = `${agency.name} — ${agency.address} — Tel: ${agency.phone}`;
     void navigator.clipboard?.writeText(text);
     toast.success(t("Copied agency info.", "Dados do órgão copiados.", "Datos copiados."));
   }, []);
+
+  if (!canManageCompliance) {
+    return (
+      <div className="cw-card ws-panel">
+        <PanelTitle
+          title={t("Restricted access", "Acesso restrito", "Acceso restringido")}
+          subtitle={roleLabel(actorRole)}
+        />
+        <div className="mt-4 flex items-start gap-3 rounded-xl border p-4">
+          <LockKeyhole size={22} className="mt-0.5 shrink-0 text-destructive" />
+          <div>
+            <strong className="block">
+              {t(
+                "Manager or Administrator access required",
+                "Acesso exclusivo de Manager e Administrator",
+                "Acceso exclusivo de Manager y Administrator",
+              )}
+            </strong>
+            <small className="text-muted-foreground">
+              {t(
+                "Only Manager and Administrator roles can view, resolve or cache cart compliance regulations.",
+                "Somente os perfis Manager e Administrator podem consultar, gerar ou reutilizar a regularização dos carrinhos.",
+                "Solo Manager y Administrator pueden consultar o gestionar la regularización.",
+              )}
+            </small>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="cw-button mt-4"
+          onClick={() => go({ section: "overview" })}
+        >
+          {t("Back to setup", "Voltar para configuração", "Volver a configuración")}
+        </button>
+      </div>
+    );
+  }
 
   const currentTranslation = selected?.translations[viewLocale] ?? selected?.translations.pt;
 
