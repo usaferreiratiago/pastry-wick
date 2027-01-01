@@ -197,7 +197,7 @@ export function LedgerRow({
   select: () => void;
 }) {
   return (
-    <button className="ws-table-row" aria-pressed={selected} onClick={select}>
+    <button type="button" className="ws-table-row" aria-pressed={selected} onClick={select}>
       <span>
         {visual}
         <span>
@@ -207,7 +207,6 @@ export function LedgerRow({
       </span>
       <span>{secondary}</span>
       <span>{status}</span>
-      <ChevronRight size={18} />
     </button>
   );
 }

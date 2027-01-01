@@ -11,10 +11,10 @@ export type PageView =
 
 export type Page = {
   section: SetupSection;
-  view?: PageView;
-  id?: string;
-  cartId?: string;
-  supplierId?: string;
+  view?: PageView | undefined;
+  id?: string | undefined;
+  cartId?: string | undefined;
+  supplierId?: string | undefined;
 };
 
 export type SetupProps = {
@@ -34,12 +34,12 @@ export type Controls = SetupProps & {
 export type SupplierContactRecord = {
   id: string;
   fullName: string;
-  supplierId?: string;
+  supplierId?: string | undefined;
 };
 
 export type SetupDataWithSupplierContacts = SetupData & {
-  supplierContacts?: SupplierContactRecord[];
-  supplierMembers?: SupplierContactRecord[];
+  supplierContacts?: SupplierContactRecord[] | undefined;
+  supplierMembers?: SupplierContactRecord[] | undefined;
 };
 
 export type TaxIdCountry = "BR" | "OTHER";
@@ -48,6 +48,7 @@ export type MemberExtraFields = {
   taxIdCountry?: TaxIdCountry | undefined;
   cpf?: string | undefined;
   cnpj?: string | undefined;
+  phone?: string | undefined;
   ssn?: string | undefined;
   pixKey?: string | undefined;
   avatarUrl?: string | undefined;

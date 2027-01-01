@@ -150,7 +150,7 @@ async function checkCnpjExists(cnpjCode: string, signal: AbortSignal): Promise<C
 }
 
 function formatPhone(value: string): string {
-  const digits = value.replace(/\D/g, "").slice(0, 11);
+  const digits = value.replace(/\D+/g, "").slice(0, 11);
   if (!digits) return "";
   if (digits.length <= 2) return `(${digits}`;
   if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
@@ -340,7 +340,7 @@ export function SuppliersMembersForm({
   const currentSupplier = suppliers.find((s) => s.id === draft.supplierId);
 
   useEffect(() => {
-    if (!cnpjValid || !/^\d{14}$/.test(cnpjCode)) {
+    if (!cnpjCode || !cnpjValid || !/^\d{14}$/.test(cnpjCode)) {
       setCnpjLookup({ status: "idle" });
       return;
     }
@@ -429,17 +429,8 @@ export function SuppliersMembersForm({
       );
     }
 
-    if (!cpfDigits && !cnpjCode) {
-      throw new Error(
-        t(
-          "Enter a valid CPF or CNPJ.",
-          "Informe um CPF ou CNPJ válido.",
-          "Ingresa un CPF o CNPJ válido.",
-        ),
-      );
-    }
-
-    if (cpfDigits && !cpfValid) {
+    // CPF é obrigatório para o cadastro; CNPJ é opcional.
+    if (!cpfDigits || !cpfValid) {
       throw new Error(t("Enter a valid CPF.", "Informe um CPF válido.", "Ingresa un CPF válido."));
     }
 
@@ -481,7 +472,7 @@ export function SuppliersMembersForm({
       role: draft.role,
       status: draft.status,
       locationIds: operator ? selected.map((cart) => cart.id) : [],
-      cpf: cpfDigits ? formatCpf(cpfDigits) : "",
+      cpf: formatCpf(cpfDigits),
       cnpj: cnpjCode ? formatCnpjAlnum(cnpjCode) : "",
       pixKey: (draft.pixKey ?? "").trim(),
       phone: formatPhone(draft.phone ?? ""),
@@ -518,9 +509,9 @@ export function SuppliersMembersForm({
           "Miembros proveedores y accesos",
         )}
         description={t(
-          "Grant individual access for supplier contacts with CPF, alphanumeric CNPJ and PIX.",
-          "Libere acesso individual para contatos de fornecedores com CPF, CNPJ alfanumérico e PIX.",
-          "Otorga acceso individual a contactos de proveedores con CPF, CNPJ alfanumérico y PIX.",
+          "Grant individual access for supplier contacts with CPF, optional alphanumeric CNPJ and PIX.",
+          "Libere acesso individual para contatos de fornecedores com CPF, CNPJ alfanumérico opcional e PIX.",
+          "Otorga acceso individual a contactos de proveedores con CPF, CNPJ alfanumérico opcional y PIX.",
         )}
         section="supplier-members"
         add={() => go({ section: "supplier-members", view: "new" })}
@@ -675,7 +666,9 @@ export function SuppliersMembersForm({
 
           <Field
             icon={FileText}
-            label={t("CNPJ", "CNPJ", "CNPJ")}
+            required={false}
+            pattern={undefined}
+            label={t("CNPJ (optional)", "CNPJ (opcional)", "CNPJ (opcional)")}
             maxLength={18}
             placeholder="AA.AAA.AAA/AAAA-00"
             value={cnpjValue}
