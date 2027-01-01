@@ -14,36 +14,32 @@ import {
   UserRound,
 } from "lucide-react";
 import { t } from "@/lib/i18n";
-import type { Member, MemberInput } from "@/hooks/use-setup";
 import { initials } from "../central/presentation";
-import {
-  cartTitle,
-  formatCpf,
-  isValidCpf,
-  roleLabel,
-  streetAddress,
-  type Controls,
-  type MemberExtraFields,
-} from "./model";
+import { cartTitle, formatCpf, isValidCpf, streetAddress, type Controls } from "./model";
 import { Editor, Field, Note, PanelTitle, Row, Toggle } from "./shared";
 
-export type SupplierMember = Member &
-  MemberExtraFields & {
-    supplierId?: string;
-    cnpj?: string;
-    phone?: string;
-    pixKey?: string;
-    notes?: string;
-  };
+export type SupplierContactRole = "operator" | "dispatch" | "manager";
+export type SupplierContactStatus = "INVITED" | "ACTIVE" | "SUSPENDED";
 
-export type SupplierMemberInput = MemberInput &
-  MemberExtraFields & {
-    supplierId?: string;
-    cnpj?: string;
-    phone?: string;
-    pixKey?: string;
-    notes?: string;
-  };
+export type SupplierMember = {
+  id: string;
+  supplierId?: string;
+  fullName: string;
+  email: string;
+  role: SupplierContactRole;
+  status: SupplierContactStatus;
+  locationIds: string[];
+  cpf?: string;
+  cnpj?: string;
+  phone?: string;
+  pixKey?: string;
+  notes?: string;
+  avatarUrl?: string;
+};
+
+export type SupplierMemberInput = Omit<SupplierMember, "id"> & {
+  id?: string;
+};
 
 type SupplierOption = {
   id: string;
@@ -61,6 +57,14 @@ type CnpjLookupState =
   | { status: "error" };
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+
+function supplierRoleLabel(role: SupplierContactRole): string {
+  return {
+    operator: t("Operator", "Operador", "Operador"),
+    dispatch: t("Dispatcher", "Atendente da central", "Responsable de despacho"),
+    manager: t("Manager", "Gestor", "Administrador"),
+  }[role];
+}
 
 function onlyDigits(value: string): string {
   return value.replace(/\D+/g, "");
@@ -85,46 +89,38 @@ function formatCnpjAlnum(value: string): string {
 function charToCnpjValue(ch: string): number {
   const code = ch.charCodeAt(0);
   if (code >= 48 && code <= 57) return code - 48;
-  return code - 55; // A=10 ... Z=35
+  return code - 55;
 }
 
 function isValidCnpjAlnum(value: string): boolean {
   const chars = normalizeAlnum(value);
-  if (chars.length !== 14) return false;
-  if (/^([A-Z0-9])\1{13}$/.test(chars)) return false;
+  if (chars.length !== 14 || /^([A-Z0-9])\1{13}$/.test(chars)) return false;
 
-  // Regra numérica tradicional quando for inteiramente numérica
+  const weights1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  const weights2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+
   if (/^\d{14}$/.test(chars)) {
     const calcNum = (base: string, weights: number[]) => {
       let sum = 0;
-      for (let i = 0; i < weights.length; i++) {
-        sum += Number(base[i]) * weights[i]!;
-      }
+      for (let i = 0; i < weights.length; i++) sum += Number(base[i]) * weights[i]!;
       const mod = sum % 11;
       return mod < 2 ? 0 : 11 - mod;
     };
-    const w1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-    const w2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-    const d1 = calcNum(chars.slice(0, 12), w1);
+    const d1 = calcNum(chars.slice(0, 12), weights1);
     if (d1 !== Number(chars[12])) return false;
-    const d2 = calcNum(chars.slice(0, 13), w2);
+    const d2 = calcNum(chars.slice(0, 13), weights2);
     return d2 === Number(chars[13]);
   }
 
-  // Validação alfanumérica (RFB - pesos 5..2 e 6..2 mod 11)
   const calcAlnum = (base: string, weights: number[]) => {
     let sum = 0;
-    for (let i = 0; i < weights.length; i++) {
-      sum += charToCnpjValue(base[i]!) * weights[i]!;
-    }
+    for (let i = 0; i < weights.length; i++) sum += charToCnpjValue(base[i]!) * weights[i]!;
     const mod = sum % 11;
     return mod < 2 ? 0 : 11 - mod;
   };
-  const w1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-  const w2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-  const d1 = calcAlnum(chars.slice(0, 12), w1);
+  const d1 = calcAlnum(chars.slice(0, 12), weights1);
   if (d1 !== charToCnpjValue(chars[12]!)) return false;
-  const d2 = calcAlnum(chars.slice(0, 13), w2);
+  const d2 = calcAlnum(chars.slice(0, 13), weights2);
   return d2 === charToCnpjValue(chars[13]!);
 }
 
@@ -205,7 +201,7 @@ export function SupplierMemberAvatar({
   );
 }
 
-export function SupplierMemberPermissions({ role }: { role: Member["role"] }) {
+export function SupplierMemberPermissions({ role }: { role: SupplierContactRole }) {
   const operator = role === "operator";
   const manager = role === "manager";
   const allowed = operator
@@ -224,9 +220,9 @@ export function SupplierMemberPermissions({ role }: { role: Member["role"] }) {
         ...(manager
           ? [
               t(
-                "Manage supplier team and payouts",
-                "Gerenciar equipe e repasses do fornecedor",
-                "Gestionar equipo y pagos del proveedor",
+                "Manage supplier contacts and payouts",
+                "Gerenciar contatos e repasses do fornecedor",
+                "Gestionar contactos y pagos del proveedor",
               ),
             ]
           : []),
@@ -259,7 +255,11 @@ export function SupplierMemberPermissions({ role }: { role: Member["role"] }) {
       {!manager && (
         <Row
           visual={<LockKeyhole size={18} />}
-          title={t("Organization setup", "Cadastros da central", "Configuración de la central")}
+          title={t(
+            "Supplier directory settings",
+            "Configurações de fornecedores",
+            "Configuración de proveedores",
+          )}
         />
       )}
     </div>
@@ -288,31 +288,31 @@ export function SuppliersMembersForm({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [draft, setDraft] = useState<SupplierMemberDraft>(() => {
-    const ext = (person ?? {}) as SupplierMemberDraft;
     const defaultSupplierId =
-      ext.supplierId ?? supplierId ?? suppliers.find((s) => s.active !== false)?.id ?? "";
+      person?.supplierId ?? supplierId ?? suppliers.find((s) => s.active !== false)?.id ?? "";
 
     return person
       ? {
-          ...person,
           supplierId: defaultSupplierId,
+          fullName: person.fullName,
+          email: person.email,
+          role: person.role,
+          status: person.status,
           locationIds: person.locationIds.filter((id) => locations.some((c) => c.id === id)),
-          taxIdCountry: "BR",
-          cpf: formatCpf(ext.cpf ?? ""),
-          cnpj: formatCnpjAlnum(ext.cnpj ?? ""),
-          pixKey: ext.pixKey ?? "",
-          phone: formatPhone(ext.phone ?? ""),
-          notes: ext.notes ?? "",
-          avatarUrl: ext.avatarUrl ?? "",
+          cpf: formatCpf(person.cpf ?? ""),
+          cnpj: formatCnpjAlnum(person.cnpj ?? ""),
+          pixKey: person.pixKey ?? "",
+          phone: formatPhone(person.phone ?? ""),
+          notes: person.notes ?? "",
+          avatarUrl: person.avatarUrl ?? "",
         }
       : {
+          supplierId: defaultSupplierId,
           fullName: "",
           email: "",
           role: "operator",
-          locationIds: locations.filter((c) => c.id === page.cartId).map((c) => c.id),
           status: "INVITED",
-          supplierId: defaultSupplierId,
-          taxIdCountry: "BR",
+          locationIds: locations.filter((c) => c.id === page.cartId).map((c) => c.id),
           cpf: "",
           cnpj: "",
           pixKey: "",
@@ -359,7 +359,11 @@ export function SuppliersMembersForm({
   }, [cnpjCode, cnpjValid]);
 
   const cancel = () =>
-    go(person ? { section: "supplies", id: person.id, view: "detail" } : { section: "supplies" });
+    go(
+      person
+        ? { section: "supplier-members", id: person.id, view: "detail" }
+        : { section: "supplier-members" },
+    );
 
   function toggle(id: string, add: boolean) {
     setDraft((prev) => ({
@@ -467,34 +471,40 @@ export function SuppliersMembersForm({
       );
     }
 
-    const payload: SupplierMemberDraft = {
-      ...draft,
-      email: draft.email.trim(),
-      fullName: draft.fullName.trim(),
+    const payload: SupplierMemberInput = {
+      ...(person?.id ? { id: person.id } : {}),
       supplierId: (draft.supplierId ?? "").trim(),
-      phone: formatPhone(draft.phone ?? ""),
+      fullName: draft.fullName.trim(),
+      email: draft.email.trim(),
+      role: draft.role,
+      status: draft.status,
       locationIds: operator ? selected.map((cart) => cart.id) : [],
-      taxIdCountry: "BR",
       cpf: cpfDigits ? formatCpf(cpfDigits) : "",
       cnpj: cnpjCode ? formatCnpjAlnum(cnpjCode) : "",
       pixKey: (draft.pixKey ?? "").trim(),
+      phone: formatPhone(draft.phone ?? ""),
       notes: (draft.notes ?? "").trim(),
       avatarUrl: draft.avatarUrl ?? "",
     };
 
-    const persist =
-      saveSupplierMember ??
-      (
-        api as unknown as {
-          saveSupplierMember?: (p: SupplierMemberInput) => Promise<SupplierMember>;
-        }
-      ).saveSupplierMember ??
-      (async (p: SupplierMemberInput) =>
-        (await api.saveMember(p as MemberInput)) as SupplierMember);
+    const extApi = api as unknown as {
+      saveSupplierMember?: (p: SupplierMemberInput) => Promise<SupplierMember>;
+    };
 
-    const saved = await persist(payload);
-    if (person) go({ section: "supplies", view: "detail", id: saved.id });
-    else await invite(saved);
+    const saved: SupplierMember = saveSupplierMember
+      ? await saveSupplierMember(payload)
+      : extApi.saveSupplierMember
+        ? await extApi.saveSupplierMember(payload)
+        : {
+            ...payload,
+            id: payload.id ?? `sup-contact-${Date.now()}`,
+          };
+
+    if (person) {
+      go({ section: "supplier-members", view: "detail", id: saved.id });
+    } else {
+      await invite(saved);
+    }
   }
 
   return (
@@ -516,9 +526,9 @@ export function SuppliersMembersForm({
             "Datos del contacto del proveedor",
           )}
           subtitle={t(
-            "Linked to supplies operations and payouts.",
-            "Vinculado à operação de insumos e repasses.",
-            "Vinculado a la operación de insumos y pagos.",
+            "Independent supplier directory for supplies operations and payouts.",
+            "Cadastro independente de fornecedores para operação e repasses.",
+            "Directorio independiente de proveedores para operación y pagos.",
           )}
           back={cancel}
         />
@@ -729,11 +739,13 @@ export function SuppliersMembersForm({
           <span>{t("Role", "Perfil", "Perfil")}</span>
           <select
             value={draft.role}
-            onChange={(e) => setDraft({ ...draft, role: e.currentTarget.value as Member["role"] })}
+            onChange={(e) =>
+              setDraft({ ...draft, role: e.currentTarget.value as SupplierContactRole })
+            }
           >
             {(["operator", "dispatch", "manager"] as const).map((role) => (
               <option key={role} value={role}>
-                {roleLabel(role)}
+                {supplierRoleLabel(role)}
               </option>
             ))}
           </select>
@@ -822,7 +834,7 @@ export function SuppliersMembersForm({
       <aside className="cw-card ws-panel">
         <PanelTitle
           title={t("Permissions", "Permissões", "Permisos")}
-          subtitle={roleLabel(draft.role)}
+          subtitle={supplierRoleLabel(draft.role)}
         />
         <div className="ws-person mb-5 border-b pb-4">
           <SupplierMemberAvatar name={draft.fullName} avatarUrl={draft.avatarUrl} size="md" />

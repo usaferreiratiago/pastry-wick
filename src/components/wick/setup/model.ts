@@ -31,6 +31,17 @@ export type Controls = SetupProps & {
   api: ReturnType<typeof useSetup>;
 };
 
+export type SupplierContactRecord = {
+  id: string;
+  fullName: string;
+  supplierId?: string;
+};
+
+export type SetupDataWithSupplierContacts = SetupData & {
+  supplierContacts?: SupplierContactRecord[];
+  supplierMembers?: SupplierContactRecord[];
+};
+
 export type TaxIdCountry = "BR" | "OTHER";
 
 export type MemberExtraFields = {
@@ -111,9 +122,15 @@ export function pageTitle(page: Page, data: SetupData | undefined) {
       const supply = data?.supplies.find((s) => s.id === page.id);
       if (supply) return supplyName(supply.name);
     }
-    if (page.section === "team" || page.section === "supplier-members") {
+    if (page.section === "team") {
       const member = data?.members.find((m) => m.id === page.id);
       if (member) return member.fullName;
+    }
+    if (page.section === "supplier-members") {
+      const extData = data as SetupDataWithSupplierContacts | undefined;
+      const contacts = extData?.supplierContacts ?? extData?.supplierMembers ?? [];
+      const contact = contacts.find((m) => m.id === page.id);
+      if (contact) return contact.fullName;
     }
   }
   return sectionName(page.section);
