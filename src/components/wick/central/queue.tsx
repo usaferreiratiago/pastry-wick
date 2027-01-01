@@ -12,6 +12,7 @@ import {
   History,
   Inbox,
   ListFilter,
+  MessageSquare,
   Package,
   PackageOpen,
   Search,
@@ -64,7 +65,7 @@ export type Filters = {
   priority: string;
 };
 
-type ExtendedSetupSection = SetupSection | "audit";
+export type ExtendedSetupSection = SetupSection | "audit" | "chat";
 
 function stripAccents(value: string) {
   return value
@@ -190,14 +191,18 @@ export function Menu({
     (session as unknown as { role?: AccessRole }).role ?? "administrator";
   const canAudit = roleCapabilities(actorRole).audit;
 
-  const locations = [
-    ...new Set(
-      orders
-        .map((r) => r.local)
-        .concat(filters.location)
-        .filter(Boolean),
-    ),
-  ].sort();
+  const locations = useMemo(
+    () =>
+      [
+        ...new Set(
+          orders
+            .map((r) => r.local)
+            .concat(filters.location)
+            .filter(Boolean),
+        ),
+      ].sort(),
+    [orders, filters.location],
+  );
 
   return (
     <>
@@ -229,6 +234,13 @@ export function Menu({
         <button aria-current={!setup && history ? "page" : undefined} onClick={openHistory}>
           <History size={20} />
           {t("History", "Histórico", "Historial")}
+        </button>
+        <button
+          aria-current={setup === "chat" ? "page" : undefined}
+          onClick={() => openSetup("chat" as SetupSection)}
+        >
+          <MessageSquare size={20} />
+          {t("Chat", "Chat", "Chat")}
         </button>
       </nav>
       {session.canManageSetup && (
