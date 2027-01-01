@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Inbox,
   LayoutDashboard,
+  MessageSquare,
   RefreshCw,
   Search,
   ShieldAlert,
@@ -21,6 +22,7 @@ import { initials } from "../central/presentation";
 import { ListaCarregando, mensagemDeErro } from "../estados-de-lista";
 import { Audit } from "./audit";
 import { Carts } from "./carts";
+import { Chat } from "./chat";
 import {
   cartTitle,
   pageTitle,
@@ -43,7 +45,7 @@ import {
 import { Team } from "./team";
 import "./setup.css";
 
-type ExtendedSetupSection = SetupSection | "audit";
+type ExtendedSetupSection = SetupSection | "audit" | "chat";
 
 function normalizeSearch(value: string) {
   return value
@@ -343,6 +345,16 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
       ),
       () => go({ section: "supplier-members" }),
     ],
+    [
+      MessageSquare,
+      t("Team & supplier chat", "Chat de equipe e fornecedores", "Chat de equipo y proveedores"),
+      t(
+        "Direct messages and state groups (SP, MG, etc.) with photos and read receipts.",
+        "Conversas diretas e grupos por estado (SP, MG, etc.) com fotos e confirmação de leitura.",
+        "Chats directos y grupos por estado con fotos y confirmación de lectura.",
+      ),
+      () => go({ section: "chat" as SetupSection }),
+    ],
     ...(canAudit
       ? [
           [
@@ -446,6 +458,7 @@ export function Setup(props: SetupProps) {
     !page.id ||
     section === "overview" ||
     section === "audit" ||
+    section === "chat" ||
     (section === "team"
       ? (data?.members.some((r) => r.id === page.id) ?? false)
       : section === "supplier-members"
@@ -468,7 +481,9 @@ export function Setup(props: SetupProps) {
   const headingText =
     section === "audit"
       ? t("Audit log", "Auditoria do sistema", "Auditoría del sistema")
-      : pageTitle(page, data);
+      : section === "chat"
+        ? t("Chat", "Chat", "Chat")
+        : pageTitle(page, data);
 
   return (
     <div className="ws-setup">
@@ -504,6 +519,8 @@ export function Setup(props: SetupProps) {
         <FirstSteps {...props} />
       ) : section === "audit" ? (
         <Audit session={session} go={go} />
+      ) : section === "chat" ? (
+        <Chat session={session} />
       ) : query.isPending ? (
         <ListaCarregando />
       ) : !data ? null : !hasRecord ? (
