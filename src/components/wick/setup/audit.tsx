@@ -21,6 +21,27 @@ import { readAuditEvents, type AuditAction, type AuditEntity, type AuditEvent } 
 import { roleCapabilities, roleLabel, type AccessRole, type Controls } from "./model";
 import { Badge, Banner, Ledger, LedgerRow, PanelTitle, Row } from "./shared";
 
+const AUDIT_ACTIONS: readonly AuditAction[] = [
+  "CREATE",
+  "UPDATE",
+  "DELETE",
+  "ACCESS_GRANTED",
+  "ACCESS_REVOKED",
+  "STATUS_CHANGE",
+  "LOGIN",
+  "LOGOUT",
+];
+
+const AUDIT_ENTITIES: readonly AuditEntity[] = [
+  "carts",
+  "supplies",
+  "team",
+  "supplier-members",
+  "orders",
+  "auth",
+  "system",
+];
+
 function actionLabel(action: AuditAction): string {
   return {
     CREATE: t("Created", "Criou", "Creó"),
@@ -60,6 +81,17 @@ function formatDateTime(iso: string): string {
   });
 }
 
+function triggerDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function AuditActionBadge({ action }: { action: AuditAction }) {
   const isPositive = action === "CREATE" || action === "ACCESS_GRANTED" || action === "LOGIN";
   const isWarning = action === "UPDATE" || action === "STATUS_CHANGE";
@@ -92,7 +124,8 @@ export function Audit({
 }) {
   const actorRole: AccessRole =
     (session as unknown as { role?: AccessRole }).role ?? "administrator";
-  const canAudit = roleCapabilities(actorRole).audit;
+  const caps = roleCapabilities(actorRole);
+  const canAudit = caps.audit;
 
   const [events, setEvents] = useState<AuditEvent[]>(() => externalEvents ?? readAuditEvents());
   const [search, setSearch] = useState("");
@@ -106,6 +139,7 @@ export function Audit({
       return;
     }
     const sync = () => setEvents(readAuditEvents());
+    sync();
     window.addEventListener("wick:audit-updated", sync);
     window.addEventListener("storage", sync);
     return () => {
@@ -138,18 +172,16 @@ export function Audit({
     });
   }, [events, actionFilter, entityFilter, search]);
 
-  const selected = filtered.find((e) => e.id === selectedId) ?? filtered[0];
+  const selected = useMemo(
+    () => filtered.find((e) => e.id === selectedId) ?? filtered[0],
+    [filtered, selectedId],
+  );
 
   const exportJson = useCallback(() => {
     const blob = new Blob([JSON.stringify(filtered, null, 2)], {
-      type: "application/json",
+      type: "application/json;charset=utf-8;",
     });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `wick-audit-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerDownload(blob, `wick-audit-${new Date().toISOString().slice(0, 10)}.json`);
   }, [filtered]);
 
   const exportCsv = useCallback(() => {
@@ -167,7 +199,7 @@ export function Audit({
       "requestId",
       "ipAddress",
     ];
-    const escape = (v: string) => `"${v.replaceAll('"', '""')}"`;
+    const escape = (v: string) => `"${v.replace(/\r?\n/g, " ").replaceAll('"', '""')}"`;
     const rows = filtered.map((ev) =>
       [
         ev.id,
@@ -186,22 +218,17 @@ export function Audit({
         .map(escape)
         .join(","),
     );
-    const blob = new Blob([[headers.join(","), ...rows].join("\n")], {
+    const blob = new Blob(["\uFEFF" + [headers.join(","), ...rows].join("\n")], {
       type: "text/csv;charset=utf-8;",
     });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `wick-audit-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerDownload(blob, `wick-audit-${new Date().toISOString().slice(0, 10)}.csv`);
   }, [filtered]);
 
-  const clearFilters = () => {
+  const clearFilters = useCallback(() => {
     setSearch("");
     setActionFilter("ALL");
     setEntityFilter("ALL");
-  };
+  }, []);
 
   if (!canAudit) {
     return (
@@ -291,18 +318,7 @@ export function Audit({
           className="rounded-lg border bg-background px-3 py-2.5 text-sm"
         >
           <option value="ALL">{t("All actions", "Todas as ações", "Todas las acciones")}</option>
-          {(
-            [
-              "CREATE",
-              "UPDATE",
-              "DELETE",
-              "ACCESS_GRANTED",
-              "ACCESS_REVOKED",
-              "STATUS_CHANGE",
-              "LOGIN",
-              "LOGOUT",
-            ] as const
-          ).map((act) => (
+          {AUDIT_ACTIONS.map((act) => (
             <option key={act} value={act}>
               {actionLabel(act)}
             </option>
@@ -318,9 +334,7 @@ export function Audit({
           <option value="ALL">
             {t("All entities", "Todas as entidades", "Todas las entidades")}
           </option>
-          {(
-            ["carts", "supplies", "team", "supplier-members", "orders", "auth", "system"] as const
-          ).map((ent) => (
+          {AUDIT_ENTITIES.map((ent) => (
             <option key={ent} value={ent}>
               {entityLabelName(ent)}
             </option>

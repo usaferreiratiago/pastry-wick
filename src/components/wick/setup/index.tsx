@@ -22,7 +22,6 @@ import { initials } from "../central/presentation";
 import { ListaCarregando, mensagemDeErro } from "../estados-de-lista";
 import { Audit } from "./audit";
 import { Carts } from "./carts";
-import { Chat } from "./chat";
 import {
   cartTitle,
   pageTitle,
