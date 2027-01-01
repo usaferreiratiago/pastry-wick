@@ -1,8 +1,11 @@
 import { z } from "zod";
 import type { Perfil } from "./api/types";
 
+export type SessionRole = "administrator" | "manager" | "operator" | "dispatch";
 export type AssignedLocation = { id: string; name: string; address: string | null };
+
 export type Sessao = {
+  role?: SessionRole;
   canManageSetup?: boolean;
   locations?: AssignedLocation[];
   userId: string;
@@ -16,6 +19,7 @@ export type Sessao = {
 };
 
 const context = z.object({
+  role: z.enum(["administrator", "manager", "operator", "dispatch"]).optional(),
   canManageSetup: z.boolean().default(false),
   locations: z
     .array(z.object({ id: z.string(), name: z.string(), address: z.string().nullable() }))
@@ -33,6 +37,7 @@ const context = z.object({
 export const SESSAO_EXEMPLO: Record<Perfil, Sessao> = {
   operador: {
     userId: "lucas",
+    role: "operator",
     tenantId: "demo",
     nome: "Lucas Alves",
     local: "Carrinho 024 · MASP",
@@ -43,6 +48,7 @@ export const SESSAO_EXEMPLO: Record<Perfil, Sessao> = {
   },
   central: {
     userId: "ana",
+    role: "administrator",
     canManageSetup: true,
     tenantId: "demo",
     nome: "Ana Souza",
@@ -67,6 +73,7 @@ export function sessionScope(session: Sessao | null = current) {
         session.tenantId,
         session.userId,
         session.perfil,
+        session.role ?? null,
         session.locationId,
         session.canManageSetup,
       ])
@@ -77,7 +84,8 @@ export function clearSession() {
   revision++;
   current = null;
 }
-export async function readSession(signal: AbortSignal) {
+
+export async function readSession(signal: AbortSignal): Promise<Sessao | null> {
   const started = revision;
   const res = await fetch("/api/v1/replenishments/context", { cache: "no-store", signal });
   if (signal.aborted || started !== revision) return null;
@@ -88,9 +96,14 @@ export async function readSession(signal: AbortSignal) {
   if (!res.ok) throw new Error("Cannot read the current session");
   const user = context.parse(await res.json());
   if (signal.aborted || started !== revision) return null;
-  const next = {
+
+  const resolvedRole: SessionRole =
+    user.role ?? (user.canManageSetup ? "administrator" : "operator");
+
+  const next: Sessao = {
     userId: user.userId,
-    canManageSetup: user.canManageSetup,
+    role: resolvedRole,
+    canManageSetup: resolvedRole === "administrator" ? true : user.canManageSetup,
     ...(user.locations ? { locations: user.locations } : {}),
     tenantId: user.tenantId,
     nome: user.fullName,
