@@ -4,7 +4,8 @@ import { t } from "@/lib/i18n";
 import { supplyName } from "@/lib/reposicao/presentation";
 import type { Sessao } from "@/lib/sessao";
 
-export type SetupSection = "overview" | "carts" | "supplies" | "team" | "supplier-members";
+export type SetupSection =
+  "overview" | "carts" | "supplies" | "team" | "supplier-members" | "audit" | "chat";
 
 export type PageView =
   "new" | "detail" | "edit" | "saved" | "code" | "members" | "member-new" | "member-edit";
@@ -66,6 +67,7 @@ export const ACCESS_ROLE_ORDER: readonly AccessRole[] = [
 export type RoleCapabilities = {
   viewAll: boolean;
   audit: boolean;
+  chat: boolean;
   manageDispatch: boolean;
   manageOperator: boolean;
   manageManager: boolean;
@@ -77,6 +79,7 @@ export function roleCapabilities(role: AccessRole): RoleCapabilities {
     return {
       viewAll: true,
       audit: true,
+      chat: true,
       manageDispatch: true,
       manageOperator: true,
       manageManager: true,
@@ -87,6 +90,7 @@ export function roleCapabilities(role: AccessRole): RoleCapabilities {
     return {
       viewAll: false,
       audit: false,
+      chat: true,
       manageDispatch: true,
       manageOperator: true,
       manageManager: false,
@@ -97,6 +101,7 @@ export function roleCapabilities(role: AccessRole): RoleCapabilities {
     return {
       viewAll: false,
       audit: false,
+      chat: true,
       manageDispatch: false,
       manageOperator: false,
       manageManager: false,
@@ -106,6 +111,7 @@ export function roleCapabilities(role: AccessRole): RoleCapabilities {
   return {
     viewAll: false,
     audit: false,
+    chat: true,
     manageDispatch: false,
     manageOperator: false,
     manageManager: false,
@@ -124,6 +130,8 @@ export function sectionName(section: SetupSection) {
       "Membros fornecedores e acessos",
       "Miembros proveedores y accesos",
     ),
+    audit: t("Audit log", "Auditoria do sistema", "Auditoría del sistema"),
+    chat: t("Chat", "Chat", "Chat"),
   }[section];
 }
 
@@ -138,6 +146,8 @@ export function addLabel(section: SetupSection) {
       "Novo contato do fornecedor",
       "Nuevo contacto del proveedor",
     ),
+    audit: t("Export audit", "Exportar auditoria", "Exportar auditoría"),
+    chat: t("New group", "Novo grupo", "Nuevo grupo"),
   }[section];
 }
 
