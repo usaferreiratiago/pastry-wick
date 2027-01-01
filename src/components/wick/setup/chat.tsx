@@ -180,7 +180,7 @@ function ChatAvatar({
 function seedParticipants(): ChatParticipant[] {
   return [
     { id: "op-1", name: "Lucas Alves", role: "operator", state: "SP" },
-    { id: "op-2", name: "Mariana Souza", role: "operator", state: "MG" },
+    { id: "op-2", name: "Mariana Souza", role: "administrator", state: "MG" },
     { id: "mgr-1", name: "Renata Lima", role: "manager", state: "SP" },
     { id: "sup-1", name: "Carlos Mendes (Fornecedor SP)", role: "supplier", state: "SP" },
     { id: "sup-2", name: "Ana Ribeiro (Fornecedor MG)", role: "supplier", state: "MG" },
