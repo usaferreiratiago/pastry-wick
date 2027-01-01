@@ -22,6 +22,7 @@ import { initials } from "../central/presentation";
 import { ListaCarregando, mensagemDeErro } from "../estados-de-lista";
 import { Audit } from "./audit";
 import { Carts } from "./carts";
+import { Chat } from "./chat";
 import {
   cartTitle,
   pageTitle,
@@ -29,7 +30,6 @@ import {
   type AccessRole,
   type SetupDataWithSupplierContacts,
   type SetupProps,
-  type SetupSection,
 } from "./model";
 import { Badge, Banner, Ledger, LedgerRow, PanelTitle, Row } from "./shared";
 import { Supplies } from "./supplies";
@@ -44,8 +44,6 @@ import {
 import { Team } from "./team";
 import "./setup.css";
 
-type ExtendedSetupSection = SetupSection | "audit" | "chat";
-
 function normalizeSearch(value: string) {
   return value
     .normalize("NFD")
@@ -57,12 +55,13 @@ function normalizeSearch(value: string) {
 }
 
 function supplierRoleLabel(role: SupplierContactRole | "administrator"): string {
-  return {
+  const labels: Record<SupplierContactRole | "administrator", string> = {
     operator: t("Operator", "Operador", "Operador"),
     dispatch: t("Dispatcher", "Atendente da central", "Responsable de despacho"),
     manager: t("Manager", "Gestor", "Gestor"),
     administrator: t("Administrator", "Administrador", "Administrador"),
-  }[role];
+  };
+  return labels[role] ?? role;
 }
 
 function SupplierStatusBadge({ status }: { status: SupplierContactStatus }) {
@@ -266,6 +265,7 @@ function SupplierMembersHub({
               <hr />
               <SupplierMemberPermissions role={activeContact.role} />
               <button
+                type="button"
                 className="cw-button cw-primary ws-bottom"
                 onClick={() => onOpenDetail(activeContact.id)}
               >
@@ -286,7 +286,7 @@ function SupplierMembersHub({
                   "Haz clic en Crear acceso en el banner para registrar un contacto de proveedor.",
                 )}
               </p>
-              <button className="cw-button cw-primary ws-bottom" onClick={onCreate}>
+              <button type="button" className="cw-button cw-primary ws-bottom" onClick={onCreate}>
                 <Truck size={19} />
                 {t("Create access", "Criar acesso", "Crear acceso")}
               </button>
@@ -301,7 +301,7 @@ function SupplierMembersHub({
 function FirstSteps({ session, go, openQueue }: SetupProps) {
   const actorRole: AccessRole =
     (session as unknown as { role?: AccessRole }).role ?? "administrator";
-  const canAudit = roleCapabilities(actorRole).audit;
+  const caps = roleCapabilities(actorRole);
 
   const steps = [
     [
@@ -344,17 +344,25 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
       ),
       () => go({ section: "supplier-members" }),
     ],
-    [
-      MessageSquare,
-      t("Team & supplier chat", "Chat de equipe e fornecedores", "Chat de equipo y proveedores"),
-      t(
-        "Direct messages and state groups (SP, MG, etc.) with photos and read receipts.",
-        "Conversas diretas e grupos por estado (SP, MG, etc.) com fotos e confirmação de leitura.",
-        "Chats directos y grupos por estado con fotos y confirmación de lectura.",
-      ),
-      () => go({ section: "chat" as SetupSection }),
-    ],
-    ...(canAudit
+    ...(caps.chat
+      ? [
+          [
+            MessageSquare,
+            t(
+              "Team & supplier chat",
+              "Chat de equipe e fornecedores",
+              "Chat de equipo y proveedores",
+            ),
+            t(
+              "Direct messages and state groups (SP, MG, etc.) with photos and read receipts.",
+              "Conversas diretas e grupos por estado (SP, MG, etc.) com fotos e confirmação de leitura.",
+              "Chats directos y grupos por estado con fotos y confirmación de lectura.",
+            ),
+            () => go({ section: "chat" }),
+          ] as const,
+        ]
+      : []),
+    ...(caps.audit
       ? [
           [
             ShieldAlert,
@@ -364,7 +372,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
               "Veja quem criou, atualizou, deletou e acessou registros (exclusivo Administrador).",
               "Revisa quién creó, actualizó, eliminó y accedió a registros (solo Administrador).",
             ),
-            () => go({ section: "audit" as SetupSection }),
+            () => go({ section: "audit" }),
           ] as const,
         ]
       : []),
@@ -418,7 +426,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
             />
           ))}
         </div>
-        <button className="cw-button cw-primary" onClick={openQueue}>
+        <button type="button" className="cw-button cw-primary" onClick={openQueue}>
           <LayoutDashboard size={20} />
           {t("Open dashboard", "Ver minha operação", "Ver mi operación")}
         </button>
@@ -429,7 +437,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
 
 export function Setup(props: SetupProps) {
   const { page, go, session } = props;
-  const section = page.section as ExtendedSetupSection;
+  const section = page.section;
   const heading = useRef<HTMLHeadingElement>(null);
   const api = useSetup();
   const { query } = api;
@@ -531,7 +539,7 @@ export function Setup(props: SetupProps) {
               "Este registro ya no está disponible.",
             )}
           </p>
-          <button className="cw-button" onClick={() => go({ section: page.section })}>
+          <button type="button" className="cw-button" onClick={() => go({ section: page.section })}>
             {t("Back", "Voltar", "Volver")}
           </button>
         </div>

@@ -71,8 +71,8 @@ export function Central({
   const pending = claim.isPending || dispatch.isPending;
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(timer);
+    const timer = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
   }, []);
 
   const orders = ordenarFilaDaCentral(query.data ?? []);
@@ -171,6 +171,7 @@ export function Central({
     setup: setup?.section,
     openSetup: (next: SetupSection) => {
       setMenuOpen(false);
+      setError("");
       setPage({ section: next });
     },
     orders: activeOrders,
@@ -181,6 +182,7 @@ export function Central({
   };
   const refresh = () => void query.refetch();
   const openDetail = (r: Reposicao) => open("detail", r);
+
   return (
     <div className="cw-central cw-layout">
       <aside className="cw-menu cw-sidebar">
@@ -219,6 +221,7 @@ export function Central({
                       : ""}
               </span>
               <button
+                type="button"
                 aria-label={t("Refresh requests", "Atualizar pedidos", "Actualizar pedidos")}
                 title={t("Refresh requests", "Atualizar pedidos", "Actualizar pedidos")}
                 disabled={query.isFetching}
@@ -241,7 +244,10 @@ export function Central({
               orders={orders}
               openOrder={openDetail}
               openQueue={openQueue}
-              go={(next) => setPage((current) => (current === setup ? next : current))}
+              go={(next) => {
+                setError("");
+                setPage(next);
+              }}
             />
           ) : (
             <>
@@ -254,7 +260,7 @@ export function Central({
                   <span suppressHydrationWarning>{calendar().format(now)}</span>
                 </div>
                 {!history && !shipping && !detail && (
-                  <button className="cw-mobile" onClick={() => setMenuOpen(true)}>
+                  <button type="button" className="cw-mobile" onClick={() => setMenuOpen(true)}>
                     <ListFilter size={19} />
                     {t("Filters", "Filtros", "Filtros")}
                   </button>
@@ -311,7 +317,11 @@ export function Central({
                               "Los nuevos pedidos de los carritos aparecen aquí.",
                             )}
                           </p>
-                          <button className="cw-button mx-auto mt-5" onClick={menu.openHistory}>
+                          <button
+                            type="button"
+                            className="cw-button mx-auto mt-5"
+                            onClick={menu.openHistory}
+                          >
                             <History size={20} />
                             {t("View history", "Ver histórico", "Ver historial")}
                           </button>
