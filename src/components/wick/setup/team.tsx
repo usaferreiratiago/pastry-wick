@@ -22,6 +22,11 @@ import { MemberForm, Permissions } from "./member-form";
 import { cartTitle, roleLabel, streetAddress, type Controls } from "./model";
 import { Badge, Banner, Info, Ledger, LedgerRow, Note, PanelTitle, Row } from "./shared";
 
+type TeamMember = Member & {
+  phone?: string | undefined;
+  cpf?: string | undefined;
+};
+
 function normalizeSearch(value: string) {
   return value
     .normalize("NFD")
@@ -32,7 +37,7 @@ function normalizeSearch(value: string) {
     .trim();
 }
 
-function matchesMember(member: Member, carts: Cart[], query: string) {
+function matchesMember(member: TeamMember, carts: Cart[], query: string) {
   const normalizedQuery = normalizeSearch(query);
   if (!normalizedQuery) return true;
 
@@ -43,7 +48,14 @@ function matchesMember(member: Member, carts: Cart[], query: string) {
     .join(" ");
 
   const haystack = normalizeSearch(
-    [member.fullName, member.email, roleLabel(member.role), member.role, assignedCarts]
+    [
+      member.fullName,
+      member.email,
+      member.phone,
+      roleLabel(member.role),
+      member.role,
+      assignedCarts,
+    ]
       .filter(Boolean)
       .join(" "),
   );
@@ -64,6 +76,7 @@ function MemberBadge({ status }: { status: Member["status"] }) {
     </Badge>
   );
 }
+
 function assignment(member: Member, carts: Cart[]) {
   if (member.role !== "operator") return t("All carts", "Todos os carrinhos", "Todos los carritos");
   return (
@@ -83,7 +96,7 @@ function Profile({
   issue,
   session,
   api,
-}: Controls & { person: Member; issue: () => void }) {
+}: Controls & { person: TeamMember; issue: () => void }) {
   const own = person.userId === session.userId;
   const operator = person.role === "operator";
   const locations = data.carts.filter((c) => person.locationIds.includes(c.id));
@@ -115,6 +128,10 @@ function Profile({
           </div>
           <MemberBadge status={person.status} />
         </div>
+        {person.phone?.trim() && (
+          <Info name={t("Phone", "Telefone", "Teléfono")}>{person.phone.trim()}</Info>
+        )}
+        {person.cpf?.trim() && <Info name={t("CPF", "CPF", "CPF")}>{person.cpf.trim()}</Info>}
         <Info name={t("Role", "Perfil", "Perfil")}>{roleLabel(person.role)}</Info>
         <Info name={t("Cart access", "Carrinhos vinculados", "Carritos vinculados")}>
           {assignment(person, data.carts)}
@@ -231,6 +248,7 @@ function Profile({
 }
 
 type IssueResult = { member: Member; code?: AccessCode; error?: string };
+
 export function Team(props: Controls) {
   const { session, page, go, data, api } = props;
   const [issued, setIssued] = useState<IssueResult>();
@@ -246,9 +264,10 @@ export function Team(props: Controls) {
     };
   }, [page]);
   const { members, carts } = data;
+  const typedMembers = members as TeamMember[];
   const filteredMembers = useMemo(
-    () => members.filter((m) => matchesMember(m, carts, search)),
-    [members, carts, search],
+    () => typedMembers.filter((m) => matchesMember(m, carts, search)),
+    [typedMembers, carts, search],
   );
   const listPerson =
     filteredMembers.find((m) => m.id === selectedMemberId) ??
@@ -256,9 +275,9 @@ export function Team(props: Controls) {
     filteredMembers.find((m) => m.role === "operator") ??
     filteredMembers[0];
   const person =
-    members.find((m) => m.id === page.id) ??
-    members.find((m) => m.role === "operator") ??
-    members[0];
+    typedMembers.find((m) => m.id === page.id) ??
+    typedMembers.find((m) => m.role === "operator") ??
+    typedMembers[0];
   async function issue(member: Member) {
     if (
       current.current !== page ||
@@ -454,6 +473,9 @@ export function Team(props: Controls) {
               <div>
                 <h2>{listPerson.fullName}</h2>
                 <small>{roleLabel(listPerson.role)}</small>
+                {listPerson.phone?.trim() && (
+                  <small className="block text-muted-foreground">{listPerson.phone.trim()}</small>
+                )}
               </div>
               <MemberBadge status={listPerson.status} />
             </div>

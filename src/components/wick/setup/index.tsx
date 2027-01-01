@@ -6,15 +6,17 @@ import {
   LayoutDashboard,
   RefreshCw,
   Store,
+  Truck,
   UserPlus,
 } from "lucide-react";
 import { useSetup } from "@/hooks/use-setup";
 import { getLocale, t } from "@/lib/i18n";
 import { ListaCarregando, mensagemDeErro } from "../estados-de-lista";
-import { pageTitle, type SetupProps } from "./model";
+import { pageTitle, type SetupDataWithSupplierContacts, type SetupProps } from "./model";
 import { Row } from "./shared";
 import { Carts } from "./carts";
 import { Supplies } from "./supplies";
+import { SuppliersMembersForm } from "./suppliers-members-form";
 import { Team } from "./team";
 import "./setup.css";
 
@@ -51,6 +53,16 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
       () => go({ section: "team", view: "new" }),
     ],
     [
+      Truck,
+      t("Grant access", "Liberar acesso", "Dar acceso"),
+      t(
+        "Members Suppliers and access — manage supplier contacts, CPF, alphanumeric CNPJ and PIX.",
+        "Membros fornecedores e acessos — cadastre contatos, CPF, CNPJ alfanumérico e PIX.",
+        "Miembros proveedores y accesos — gestiona contactos, CPF, CNPJ alfanumérico y PIX.",
+      ),
+      () => go({ section: "supplier-members", view: "new" }),
+    ],
+    [
       Inbox,
       t("Check the queue", "Conferir a fila", "Revisar la cola"),
       t(
@@ -85,9 +97,9 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
           )}
         </p>
         <div className="ws-steps">
-          {steps.map(([Icon, title, copy, action]) => (
+          {steps.map(([Icon, title, copy, action], index) => (
             <Row
-              key={title}
+              key={`${title}-${index}`}
               visual={
                 <span className="cw-circle cw-yellow">
                   <Icon size={20} />
@@ -118,12 +130,21 @@ export function Setup(props: SetupProps) {
     heading.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }, [page]);
+
+  const extData = data as SetupDataWithSupplierContacts | undefined;
+  const supplierContacts = extData?.supplierContacts ?? extData?.supplierMembers ?? [];
+
   const hasRecord =
     !page.id ||
     page.section === "overview" ||
-    data?.[page.section === "team" ? "members" : page.section].some((r) => r.id === page.id);
-  const Screen = page.section === "carts" ? Carts : page.section === "supplies" ? Supplies : Team;
+    (page.section === "team"
+      ? (data?.members.some((r) => r.id === page.id) ?? false)
+      : page.section === "supplier-members"
+        ? supplierContacts.some((r) => r.id === page.id)
+        : (data?.[page.section].some((r) => r.id === page.id) ?? false));
+
   const refresh = t("Refresh setup", "Atualizar cadastros", "Actualizar datos");
+
   return (
     <div className="ws-setup">
       <div className="cw-heading cw-between">
@@ -171,8 +192,24 @@ export function Setup(props: SetupProps) {
             {t("Back", "Voltar", "Volver")}
           </button>
         </div>
+      ) : page.section === "carts" ? (
+        <Carts {...props} key={page.section} data={data} api={api} />
+      ) : page.section === "supplies" ? (
+        <Supplies {...props} key={page.section} data={data} api={api} />
+      ) : page.section === "supplier-members" ? (
+        <SuppliersMembersForm
+          {...props}
+          key={page.section}
+          data={data}
+          api={api}
+          person={undefined}
+          {...(page.supplierId ? { supplierId: page.supplierId } : {})}
+          invite={async () => {
+            go({ section: "supplier-members" });
+          }}
+        />
       ) : (
-        <Screen {...props} key={page.section} data={data} api={api} />
+        <Team {...props} key={page.section} data={data} api={api} />
       )}
     </div>
   );
