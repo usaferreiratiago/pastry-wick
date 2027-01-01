@@ -709,7 +709,7 @@ export function InformationCart({
                 <Database size={17} />
                 {t(
                   `${filtered.length} cached city/state rule(s) available offline.`,
-                  `${filtered.length} regra(s) salvas por cidade/UF (sem IA para novos carrinhos).`,
+                  `${filtered.length} regra(s) salvas por cidade/UF.`,
                   `${filtered.length} regla(s) guardadas por ciudad/estado.`,
                 )}
               </>
