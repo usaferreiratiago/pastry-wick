@@ -11,12 +11,13 @@ import {
   QrCode,
   Store,
   Trash2,
+  Truck,
   UserRound,
 } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { initials } from "../central/presentation";
 import { cartTitle, formatCpf, isValidCpf, streetAddress, type Controls } from "./model";
-import { Editor, Field, Note, PanelTitle, Row, Toggle } from "./shared";
+import { Banner, Editor, Field, Note, PanelTitle, Row, Toggle } from "./shared";
 
 export type SupplierContactRole = "operator" | "dispatch" | "manager";
 export type SupplierContactStatus = "INVITED" | "ACTIVE" | "SUSPENDED";
@@ -509,383 +510,401 @@ export function SuppliersMembersForm({
   }
 
   return (
-    <div className="ws-columns">
-      <Editor
-        cancel={cancel}
-        save={save}
-        busy={api.busy}
-        label={
-          person
-            ? t("Save changes", "Salvar alterações", "Guardar cambios")
-            : t("Create access", "Criar acesso", "Crear acceso")
-        }
-      >
-        <PanelTitle
-          title={t(
-            "Supplier contact details",
-            "Dados do contato do fornecedor",
-            "Datos del contacto del proveedor",
-          )}
-          subtitle={t(
-            "Independent supplier directory for supplies operations and payouts.",
-            "Cadastro independente de fornecedores para operação e repasses.",
-            "Directorio independiente de proveedores para operación y pagos.",
-          )}
-          back={cancel}
-        />
+    <>
+      <Banner
+        title={t(
+          "Supplier members and access",
+          "Membros fornecedores e acessos",
+          "Miembros proveedores y accesos",
+        )}
+        description={t(
+          "Grant individual access for supplier contacts with CPF, alphanumeric CNPJ and PIX.",
+          "Libere acesso individual para contatos de fornecedores com CPF, CNPJ alfanumérico e PIX.",
+          "Otorga acceso individual a contactos de proveedores con CPF, CNPJ alfanumérico y PIX.",
+        )}
+        section="supplier-members"
+        add={() => go({ section: "supplier-members", view: "new" })}
+        icon={Truck}
+      />
 
-        <div className="mb-5 flex flex-wrap items-center gap-4 rounded-2xl border p-4">
-          <SupplierMemberAvatar name={draft.fullName} avatarUrl={draft.avatarUrl} size="lg" />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">
-              {t("Profile photo", "Foto de perfil", "Foto de perfil")}
-            </p>
-            <small className="block text-muted-foreground">
-              {t(
-                "PNG, JPG or WebP up to 2 MB.",
-                "PNG, JPG ou WebP até 2 MB.",
-                "PNG, JPG o WebP hasta 2 MB.",
-              )}
-            </small>
-            <div className="mt-2.5 flex flex-wrap items-center gap-2">
-              <input
-                ref={fileInputRef}
-                id={fileInputId}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={handlePhotoChange}
-                className="sr-only"
-              />
-              <label
-                htmlFor={fileInputId}
-                className="cw-button inline-flex cursor-pointer items-center gap-1.5 text-xs"
-              >
-                <Camera size={15} />
-                {draft.avatarUrl
-                  ? t("Change photo", "Trocar foto", "Cambiar foto")
-                  : t("Upload photo", "Adicionar foto", "Subir foto")}
-              </label>
-              {draft.avatarUrl && (
-                <button
-                  type="button"
-                  onClick={clearPhoto}
-                  className="cw-button inline-flex items-center gap-1.5 text-xs text-destructive"
+      <div className="ws-columns">
+        <Editor
+          cancel={cancel}
+          save={save}
+          busy={api.busy}
+          label={
+            person
+              ? t("Save changes", "Salvar alterações", "Guardar cambios")
+              : t("Create access", "Criar acesso", "Crear acceso")
+          }
+        >
+          <PanelTitle
+            title={t(
+              "Supplier contact details",
+              "Dados do contato do fornecedor",
+              "Datos del contacto del proveedor",
+            )}
+            subtitle={t(
+              "Independent supplier directory for supplies operations and payouts.",
+              "Cadastro independente de fornecedores para operação e repasses.",
+              "Directorio independiente de proveedores para operación y pagos.",
+            )}
+            back={cancel}
+          />
+
+          <div className="mb-5 flex flex-wrap items-center gap-4 rounded-2xl border p-4">
+            <SupplierMemberAvatar name={draft.fullName} avatarUrl={draft.avatarUrl} size="lg" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">
+                {t("Profile photo", "Foto de perfil", "Foto de perfil")}
+              </p>
+              <small className="block text-muted-foreground">
+                {t(
+                  "PNG, JPG or WebP up to 2 MB.",
+                  "PNG, JPG ou WebP até 2 MB.",
+                  "PNG, JPG o WebP hasta 2 MB.",
+                )}
+              </small>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  id={fileInputId}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handlePhotoChange}
+                  className="sr-only"
+                />
+                <label
+                  htmlFor={fileInputId}
+                  className="cw-button inline-flex cursor-pointer items-center gap-1.5 text-xs"
                 >
-                  <Trash2 size={15} />
-                  {t("Remove photo", "Remover foto", "Quitar foto")}
-                </button>
+                  <Camera size={15} />
+                  {draft.avatarUrl
+                    ? t("Change photo", "Trocar foto", "Cambiar foto")
+                    : t("Upload photo", "Adicionar foto", "Subir foto")}
+                </label>
+                {draft.avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={clearPhoto}
+                    className="cw-button inline-flex items-center gap-1.5 text-xs text-destructive"
+                  >
+                    <Trash2 size={15} />
+                    {t("Remove photo", "Remover foto", "Quitar foto")}
+                  </button>
+                )}
+              </div>
+              {photoError && (
+                <p role="alert" className="mt-1.5 text-xs text-destructive">
+                  {photoError}
+                </p>
               )}
             </div>
-            {photoError && (
-              <p role="alert" className="mt-1.5 text-xs text-destructive">
-                {photoError}
-              </p>
-            )}
           </div>
-        </div>
 
-        {suppliers.length > 0 && (
+          {suppliers.length > 0 && (
+            <label className="ws-field">
+              <span className="inline-flex items-center gap-1.5">
+                <Building2 size={15} />
+                {t("Supplier", "Fornecedor", "Proveedor")}
+              </span>
+              <select
+                value={draft.supplierId ?? ""}
+                onChange={(e) => setDraft({ ...draft, supplierId: e.currentTarget.value })}
+              >
+                <option value="">
+                  {t("Select supplier...", "Selecione o fornecedor...", "Seleccionar proveedor...")}
+                </option>
+                {suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <Field
+            icon={UserRound}
+            label={t("Full name", "Nome completo", "Nombre completo")}
+            maxLength={100}
+            value={draft.fullName}
+            onChange={(e) => setDraft({ ...draft, fullName: e.currentTarget.value })}
+          />
+          <Field
+            icon={Mail}
+            label={t("Account email", "E-mail de acesso", "Correo de acceso")}
+            type="email"
+            maxLength={254}
+            readOnly={!!person}
+            value={draft.email}
+            onChange={(e) => setDraft({ ...draft, email: e.currentTarget.value })}
+          />
+          <Field
+            icon={Phone}
+            label={t("Phone", "Telefone", "Teléfono")}
+            inputMode="tel"
+            maxLength={16}
+            placeholder="(11) 99999-9999"
+            value={draft.phone ?? ""}
+            onChange={(e) => setDraft({ ...draft, phone: formatPhone(e.currentTarget.value) })}
+          />
+
+          <Field
+            icon={FileText}
+            label={t("CPF", "CPF", "CPF")}
+            inputMode="numeric"
+            maxLength={14}
+            placeholder="000.000.000-00"
+            value={cpfValue}
+            onChange={(e) => setDraft({ ...draft, cpf: formatCpf(e.currentTarget.value) })}
+          />
+          {cpfDigits.length > 0 && (
+            <div className="-mt-2 mb-3 text-xs">
+              {cpfValid ? (
+                <p className="text-emerald-700 dark:text-emerald-400">
+                  {t("Valid CPF.", "CPF válido.", "CPF válido.")}
+                </p>
+              ) : (
+                <p role="alert" className="text-destructive">
+                  {t("Invalid CPF.", "CPF inválido.", "CPF inválido.")}
+                </p>
+              )}
+            </div>
+          )}
+
+          <Field
+            icon={FileText}
+            label={t("CNPJ", "CNPJ", "CNPJ")}
+            maxLength={18}
+            placeholder="AA.AAA.AAA/AAAA-00"
+            value={cnpjValue}
+            onChange={(e) => setDraft({ ...draft, cnpj: formatCnpjAlnum(e.currentTarget.value) })}
+          />
+          {cnpjCode.length > 0 && (
+            <div className="-mt-2 mb-3 text-xs">
+              {!cnpjValid && (
+                <p role="alert" className="text-destructive">
+                  {t(
+                    "Invalid CNPJ (letters and numbers).",
+                    "CNPJ inválido (letras e números).",
+                    "CNPJ inválido (letras y números).",
+                  )}
+                </p>
+              )}
+              {cnpjValid && !/^\d{14}$/.test(cnpjCode) && (
+                <p className="text-emerald-700 dark:text-emerald-400">
+                  {t(
+                    "Valid alphanumeric CNPJ format.",
+                    "CNPJ alfanumérico válido.",
+                    "CNPJ alfanumérico válido.",
+                  )}
+                </p>
+              )}
+              {cnpjValid && cnpjLookup.status === "checking" && (
+                <p className="text-muted-foreground">
+                  {t(
+                    "Checking CNPJ in public registry...",
+                    "Consultando existência do CNPJ...",
+                    "Verificando CNPJ...",
+                  )}
+                </p>
+              )}
+              {cnpjValid && cnpjLookup.status === "found" && (
+                <p className="text-emerald-700 dark:text-emerald-400">
+                  {t(
+                    `CNPJ found: ${cnpjLookup.legalName} (${cnpjLookup.situation})`,
+                    `CNPJ encontrado: ${cnpjLookup.legalName} (${cnpjLookup.situation})`,
+                    `CNPJ encontrado: ${cnpjLookup.legalName} (${cnpjLookup.situation})`,
+                  )}
+                </p>
+              )}
+              {cnpjValid && cnpjLookup.status === "not_found" && (
+                <p role="alert" className="text-destructive">
+                  {t(
+                    "CNPJ not found in public registry.",
+                    "CNPJ não encontrado na base pública.",
+                    "CNPJ no encontrado en el registro público.",
+                  )}
+                </p>
+              )}
+              {cnpjValid && cnpjLookup.status === "error" && (
+                <p className="text-amber-700 dark:text-amber-400">
+                  {t(
+                    "CNPJ format valid; could not confirm online registry now.",
+                    "CNPJ válido; não foi possível confirmar existência online agora.",
+                    "CNPJ válido; no se pudo confirmar en línea ahora.",
+                  )}
+                </p>
+              )}
+            </div>
+          )}
+
+          <Field
+            icon={QrCode}
+            label={t("PIX key", "Chave PIX", "Clave PIX")}
+            maxLength={140}
+            placeholder={t(
+              "CPF, CNPJ, email, phone or random key",
+              "CPF, CNPJ, e-mail, telefone ou chave aleatória",
+              "CPF, CNPJ, correo, teléfono o clave aleatoria",
+            )}
+            value={draft.pixKey ?? ""}
+            onChange={(e) => setDraft({ ...draft, pixKey: e.currentTarget.value })}
+          />
+
+          <h3>{t("Role and access", "Perfil e ponto de trabalho", "Perfil y punto de trabajo")}</h3>
           <label className="ws-field">
-            <span className="inline-flex items-center gap-1.5">
-              <Building2 size={15} />
-              {t("Supplier", "Fornecedor", "Proveedor")}
-            </span>
+            <span>{t("Role", "Perfil", "Perfil")}</span>
             <select
-              value={draft.supplierId ?? ""}
-              onChange={(e) => setDraft({ ...draft, supplierId: e.currentTarget.value })}
+              value={draft.role}
+              onChange={(e) =>
+                setDraft({ ...draft, role: e.currentTarget.value as SupplierContactRole })
+              }
             >
-              <option value="">
-                {t("Select supplier...", "Selecione o fornecedor...", "Seleccionar proveedor...")}
-              </option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
+              {(["operator", "dispatch", "manager"] as const).map((role) => (
+                <option key={role} value={role}>
+                  {supplierRoleLabel(role)}
                 </option>
               ))}
             </select>
           </label>
-        )}
 
-        <Field
-          icon={UserRound}
-          label={t("Full name", "Nome completo", "Nombre completo")}
-          maxLength={100}
-          value={draft.fullName}
-          onChange={(e) => setDraft({ ...draft, fullName: e.currentTarget.value })}
-        />
-        <Field
-          icon={Mail}
-          label={t("Account email", "E-mail de acesso", "Correo de acceso")}
-          type="email"
-          maxLength={254}
-          readOnly={!!person}
-          value={draft.email}
-          onChange={(e) => setDraft({ ...draft, email: e.currentTarget.value })}
-        />
-        <Field
-          icon={Phone}
-          label={t("Phone", "Telefone", "Teléfono")}
-          inputMode="tel"
-          maxLength={16}
-          placeholder="(11) 99999-9999"
-          value={draft.phone ?? ""}
-          onChange={(e) => setDraft({ ...draft, phone: formatPhone(e.currentTarget.value) })}
-        />
-
-        <Field
-          icon={FileText}
-          label={t("CPF", "CPF", "CPF")}
-          inputMode="numeric"
-          maxLength={14}
-          placeholder="000.000.000-00"
-          value={cpfValue}
-          onChange={(e) => setDraft({ ...draft, cpf: formatCpf(e.currentTarget.value) })}
-        />
-        {cpfDigits.length > 0 && (
-          <div className="-mt-2 mb-3 text-xs">
-            {cpfValid ? (
-              <p className="text-emerald-700 dark:text-emerald-400">
-                {t("Valid CPF.", "CPF válido.", "CPF válido.")}
-              </p>
-            ) : (
-              <p role="alert" className="text-destructive">
-                {t("Invalid CPF.", "CPF inválido.", "CPF inválido.")}
-              </p>
-            )}
-          </div>
-        )}
-
-        <Field
-          icon={FileText}
-          label={t("CNPJ", "CNPJ", "CNPJ")}
-          maxLength={18}
-          placeholder="AA.AAA.AAA/AAAA-00"
-          value={cnpjValue}
-          onChange={(e) => setDraft({ ...draft, cnpj: formatCnpjAlnum(e.currentTarget.value) })}
-        />
-        {cnpjCode.length > 0 && (
-          <div className="-mt-2 mb-3 text-xs">
-            {!cnpjValid && (
-              <p role="alert" className="text-destructive">
-                {t(
-                  "Invalid CNPJ (letters and numbers).",
-                  "CNPJ inválido (letras e números).",
-                  "CNPJ inválido (letras y números).",
-                )}
-              </p>
-            )}
-            {cnpjValid && !/^\d{14}$/.test(cnpjCode) && (
-              <p className="text-emerald-700 dark:text-emerald-400">
-                {t(
-                  "Valid alphanumeric CNPJ format.",
-                  "CNPJ alfanumérico válido.",
-                  "CNPJ alfanumérico válido.",
-                )}
-              </p>
-            )}
-            {cnpjValid && cnpjLookup.status === "checking" && (
-              <p className="text-muted-foreground">
-                {t(
-                  "Checking CNPJ in public registry...",
-                  "Consultando existência do CNPJ...",
-                  "Verificando CNPJ...",
-                )}
-              </p>
-            )}
-            {cnpjValid && cnpjLookup.status === "found" && (
-              <p className="text-emerald-700 dark:text-emerald-400">
-                {t(
-                  `CNPJ found: ${cnpjLookup.legalName} (${cnpjLookup.situation})`,
-                  `CNPJ encontrado: ${cnpjLookup.legalName} (${cnpjLookup.situation})`,
-                  `CNPJ encontrado: ${cnpjLookup.legalName} (${cnpjLookup.situation})`,
-                )}
-              </p>
-            )}
-            {cnpjValid && cnpjLookup.status === "not_found" && (
-              <p role="alert" className="text-destructive">
-                {t(
-                  "CNPJ not found in public registry.",
-                  "CNPJ não encontrado na base pública.",
-                  "CNPJ no encontrado en el registro público.",
-                )}
-              </p>
-            )}
-            {cnpjValid && cnpjLookup.status === "error" && (
-              <p className="text-amber-700 dark:text-amber-400">
-                {t(
-                  "CNPJ format valid; could not confirm online registry now.",
-                  "CNPJ válido; não foi possível confirmar existência online agora.",
-                  "CNPJ válido; no se pudo confirmar en línea ahora.",
-                )}
-              </p>
-            )}
-          </div>
-        )}
-
-        <Field
-          icon={QrCode}
-          label={t("PIX key", "Chave PIX", "Clave PIX")}
-          maxLength={140}
-          placeholder={t(
-            "CPF, CNPJ, email, phone or random key",
-            "CPF, CNPJ, e-mail, telefone ou chave aleatória",
-            "CPF, CNPJ, correo, teléfono o clave aleatoria",
+          {operator && (
+            <fieldset className="ws-checks">
+              <legend>
+                {t("Authorized carts", "Carrinhos autorizados", "Carritos autorizados")}
+              </legend>
+              <div>
+                {locations.map((c) => (
+                  <label key={c.id}>
+                    <input
+                      type="checkbox"
+                      checked={draft.locationIds.includes(c.id)}
+                      onChange={(e) => toggle(c.id, e.currentTarget.checked)}
+                    />
+                    {cartTitle(c)}
+                  </label>
+                ))}
+              </div>
+              {!selected.length && (
+                <small>
+                  {t(
+                    "Select carts if this contact handles specific delivery points.",
+                    "Selecione os carrinhos se este contato atender pontos específicos.",
+                    "Selecciona carritos si este contacto atiende puntos específicos.",
+                  )}
+                </small>
+              )}
+            </fieldset>
           )}
-          value={draft.pixKey ?? ""}
-          onChange={(e) => setDraft({ ...draft, pixKey: e.currentTarget.value })}
-        />
 
-        <h3>{t("Role and access", "Perfil e ponto de trabalho", "Perfil y punto de trabajo")}</h3>
-        <label className="ws-field">
-          <span>{t("Role", "Perfil", "Perfil")}</span>
-          <select
-            value={draft.role}
-            onChange={(e) =>
-              setDraft({ ...draft, role: e.currentTarget.value as SupplierContactRole })
-            }
-          >
-            {(["operator", "dispatch", "manager"] as const).map((role) => (
-              <option key={role} value={role}>
-                {supplierRoleLabel(role)}
-              </option>
-            ))}
-          </select>
-        </label>
+          <label className="ws-field">
+            <span>{t("Notes", "Observações", "Notas")}</span>
+            <textarea
+              rows={3}
+              maxLength={500}
+              placeholder={t(
+                "Delivery windows, bank details or contact instructions",
+                "Janelas de entrega, dados bancários ou instruções",
+                "Horarios de entrega, datos bancarios o instrucciones",
+              )}
+              value={draft.notes ?? ""}
+              onChange={(e) => setDraft({ ...draft, notes: e.currentTarget.value })}
+            />
+          </label>
 
-        {operator && (
-          <fieldset className="ws-checks">
-            <legend>
-              {t("Authorized carts", "Carrinhos autorizados", "Carritos autorizados")}
-            </legend>
-            <div>
-              {locations.map((c) => (
-                <label key={c.id}>
-                  <input
-                    type="checkbox"
-                    checked={draft.locationIds.includes(c.id)}
-                    onChange={(e) => toggle(c.id, e.currentTarget.checked)}
-                  />
-                  {cartTitle(c)}
-                </label>
+          {person && (
+            <Toggle
+              label={t("Account enabled", "Acesso ativo", "Acceso activo")}
+              hint={t(
+                "Disabling access ends this person’s sessions.",
+                "Desativar o acesso encerra as sessões desta pessoa.",
+                "Desactivar el acceso cierra las sesiones de esta persona.",
+              )}
+              checked={draft.status !== "SUSPENDED"}
+              onChange={(enabled) =>
+                setDraft({
+                  ...draft,
+                  status: enabled
+                    ? person.status === "INVITED"
+                      ? "INVITED"
+                      : "ACTIVE"
+                    : "SUSPENDED",
+                })
+              }
+            />
+          )}
+
+          {!person && (
+            <Note
+              icon={KeyRound}
+              title={t("Activate with a code", "Ativação com código", "Activación con código")}
+            >
+              {t(
+                "Share the single-use code privately so this person can create a password.",
+                "Entregue o código individual em privado para que a pessoa crie a própria senha.",
+                "Comparte el código de un solo uso en privado para que la persona defina su contraseña.",
+              )}
+            </Note>
+          )}
+        </Editor>
+
+        <aside className="cw-card ws-panel">
+          <PanelTitle
+            title={t("Permissions", "Permissões", "Permisos")}
+            subtitle={supplierRoleLabel(draft.role)}
+          />
+          <div className="ws-person mb-5 border-b pb-4">
+            <SupplierMemberAvatar name={draft.fullName} avatarUrl={draft.avatarUrl} size="md" />
+            <div className="min-w-0">
+              <strong className="block truncate">
+                {draft.fullName.trim() || t("New contact", "Novo contato", "Nuevo contacto")}
+              </strong>
+              {currentSupplier && (
+                <small className="block truncate text-muted-foreground">
+                  {`${t("Supplier", "Fornecedor", "Proveedor")}: ${currentSupplier.name}`}
+                </small>
+              )}
+              <small className="block truncate text-muted-foreground">
+                {`CPF: ${cpfValue || "—"}`}
+              </small>
+              <small className="block truncate text-muted-foreground">
+                {`CNPJ: ${cnpjValue || "—"}`}
+              </small>
+              {draft.pixKey?.trim() && (
+                <small className="block truncate text-muted-foreground">
+                  {`${t("PIX", "PIX", "PIX")}: ${draft.pixKey.trim()}`}
+                </small>
+              )}
+              {draft.phone?.trim() && (
+                <small className="block truncate text-muted-foreground">
+                  {`${t("Phone", "Telefone", "Teléfono")}: ${draft.phone.trim()}`}
+                </small>
+              )}
+            </div>
+          </div>
+
+          {operator && selected.length > 0 && (
+            <div className="mb-5 border-b pb-4">
+              {selected.map((c) => (
+                <Row
+                  key={c.id}
+                  visual={
+                    <span className="cw-circle ws-gold">
+                      <Store size={20} />
+                    </span>
+                  }
+                  title={cartTitle(c)}
+                  copy={streetAddress(c)}
+                />
               ))}
             </div>
-            {!selected.length && (
-              <small>
-                {t(
-                  "Select carts if this contact handles specific delivery points.",
-                  "Selecione os carrinhos se este contato atender pontos específicos.",
-                  "Selecciona carritos si este contacto atiende puntos específicos.",
-                )}
-              </small>
-            )}
-          </fieldset>
-        )}
+          )}
 
-        <label className="ws-field">
-          <span>{t("Notes", "Observações", "Notas")}</span>
-          <textarea
-            rows={3}
-            maxLength={500}
-            placeholder={t(
-              "Delivery windows, bank details or contact instructions",
-              "Janelas de entrega, dados bancários ou instruções",
-              "Horarios de entrega, datos bancarios o instrucciones",
-            )}
-            value={draft.notes ?? ""}
-            onChange={(e) => setDraft({ ...draft, notes: e.currentTarget.value })}
-          />
-        </label>
-
-        {person && (
-          <Toggle
-            label={t("Account enabled", "Acesso ativo", "Acceso activo")}
-            hint={t(
-              "Disabling access ends this person’s sessions.",
-              "Desativar o acesso encerra as sessões desta pessoa.",
-              "Desactivar el acceso cierra las sesiones de esta persona.",
-            )}
-            checked={draft.status !== "SUSPENDED"}
-            onChange={(enabled) =>
-              setDraft({
-                ...draft,
-                status: enabled
-                  ? person.status === "INVITED"
-                    ? "INVITED"
-                    : "ACTIVE"
-                  : "SUSPENDED",
-              })
-            }
-          />
-        )}
-
-        {!person && (
-          <Note
-            icon={KeyRound}
-            title={t("Activate with a code", "Ativação com código", "Activación con código")}
-          >
-            {t(
-              "Share the single-use code privately so this person can create a password.",
-              "Entregue o código individual em privado para que a pessoa crie a própria senha.",
-              "Comparte el código de un solo uso en privado para que la persona defina su contraseña.",
-            )}
-          </Note>
-        )}
-      </Editor>
-
-      <aside className="cw-card ws-panel">
-        <PanelTitle
-          title={t("Permissions", "Permissões", "Permisos")}
-          subtitle={supplierRoleLabel(draft.role)}
-        />
-        <div className="ws-person mb-5 border-b pb-4">
-          <SupplierMemberAvatar name={draft.fullName} avatarUrl={draft.avatarUrl} size="md" />
-          <div className="min-w-0">
-            <strong className="block truncate">
-              {draft.fullName.trim() || t("New contact", "Novo contato", "Nuevo contacto")}
-            </strong>
-            {currentSupplier && (
-              <small className="block truncate text-muted-foreground">
-                {`${t("Supplier", "Fornecedor", "Proveedor")}: ${currentSupplier.name}`}
-              </small>
-            )}
-            <small className="block truncate text-muted-foreground">
-              {`CPF: ${cpfValue || "—"}`}
-            </small>
-            <small className="block truncate text-muted-foreground">
-              {`CNPJ: ${cnpjValue || "—"}`}
-            </small>
-            {draft.pixKey?.trim() && (
-              <small className="block truncate text-muted-foreground">
-                {`${t("PIX", "PIX", "PIX")}: ${draft.pixKey.trim()}`}
-              </small>
-            )}
-            {draft.phone?.trim() && (
-              <small className="block truncate text-muted-foreground">
-                {`${t("Phone", "Telefone", "Teléfono")}: ${draft.phone.trim()}`}
-              </small>
-            )}
-          </div>
-        </div>
-
-        {operator && selected.length > 0 && (
-          <div className="mb-5 border-b pb-4">
-            {selected.map((c) => (
-              <Row
-                key={c.id}
-                visual={
-                  <span className="cw-circle ws-gold">
-                    <Store size={20} />
-                  </span>
-                }
-                title={cartTitle(c)}
-                copy={streetAddress(c)}
-              />
-            ))}
-          </div>
-        )}
-
-        <SupplierMemberPermissions role={draft.role} />
-      </aside>
-    </div>
+          <SupplierMemberPermissions role={draft.role} />
+        </aside>
+      </div>
+    </>
   );
 }

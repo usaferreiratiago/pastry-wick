@@ -1,24 +1,288 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Boxes,
   CalendarDays,
+  ChevronRight,
   Inbox,
   LayoutDashboard,
   RefreshCw,
+  Search,
+  ShieldCheck,
   Store,
   Truck,
   UserPlus,
+  UserRound,
+  X,
 } from "lucide-react";
 import { useSetup } from "@/hooks/use-setup";
 import { getLocale, t } from "@/lib/i18n";
+import { initials } from "../central/presentation";
 import { ListaCarregando, mensagemDeErro } from "../estados-de-lista";
-import { pageTitle, type SetupDataWithSupplierContacts, type SetupProps } from "./model";
-import { Row } from "./shared";
 import { Carts } from "./carts";
+import { cartTitle, pageTitle, type SetupDataWithSupplierContacts, type SetupProps } from "./model";
+import { Badge, Banner, Ledger, LedgerRow, PanelTitle, Row } from "./shared";
 import { Supplies } from "./supplies";
-import { SuppliersMembersForm } from "./suppliers-members-form";
+import {
+  SupplierMemberAvatar,
+  SupplierMemberPermissions,
+  SuppliersMembersForm,
+  type SupplierContactRole,
+  type SupplierContactStatus,
+  type SupplierMember,
+} from "./suppliers-members-form";
 import { Team } from "./team";
 import "./setup.css";
+
+function normalizeSearch(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9@._-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function supplierRoleLabel(role: SupplierContactRole): string {
+  return {
+    operator: t("Operator", "Operador", "Operador"),
+    dispatch: t("Dispatcher", "Atendente da central", "Responsable de despacho"),
+    manager: t("Manager", "Gestor", "Administrador"),
+  }[role];
+}
+
+function SupplierStatusBadge({ status }: { status: SupplierContactStatus }) {
+  const labels: Record<SupplierContactStatus, string> = {
+    ACTIVE: t("Active", "Ativo", "Activo"),
+    SUSPENDED: t("Suspended", "Suspenso", "Suspendido"),
+    INVITED: t("Pending", "Pendente", "Pendiente"),
+  };
+  return (
+    <Badge active={status === "ACTIVE"} pending={status === "INVITED"}>
+      {labels[status]}
+    </Badge>
+  );
+}
+
+function SupplierMembersHub({
+  props,
+  contacts,
+  onCreate,
+  onOpenDetail,
+}: {
+  props: SetupProps;
+  contacts: SupplierMember[];
+  onCreate: () => void;
+  onOpenDetail: (id: string) => void;
+}) {
+  const { session, data } = props as SetupProps & {
+    data: SetupDataWithSupplierContacts;
+  };
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
+
+  const carts = useMemo(() => data.carts ?? [], [data.carts]);
+
+  const filtered = useMemo(() => {
+    const q = normalizeSearch(search);
+    if (!q) return contacts;
+    const tokens = q.split(" ").filter(Boolean);
+    return contacts.filter((c) => {
+      const assigned = carts
+        .filter((cart) => c.locationIds.includes(cart.id))
+        .map(cartTitle)
+        .join(" ");
+      const haystack = normalizeSearch(
+        [c.fullName, c.email, c.phone, c.cpf, c.cnpj, c.pixKey, supplierRoleLabel(c.role), assigned]
+          .filter(Boolean)
+          .join(" "),
+      );
+      const compact = haystack.replace(/\s+/g, "");
+      return tokens.every((tok) => haystack.includes(tok) || compact.includes(tok));
+    });
+  }, [contacts, carts, search]);
+
+  const activeContact =
+    filtered.find((c) => c.id === selectedId) ??
+    filtered.find((c) => c.id === props.page.id) ??
+    filtered[0];
+
+  const assignmentText = (c: SupplierMember) => {
+    if (c.role !== "operator") return t("All carts", "Todos os carrinhos", "Todos los carritos");
+    return (
+      carts
+        .filter((cart) => c.locationIds.includes(cart.id))
+        .map(cartTitle)
+        .join(", ") || t("No assigned cart", "Sem carrinho", "Sin carrito")
+    );
+  };
+
+  return (
+    <>
+      <Banner
+        title={t(
+          "Members Suppliers and access",
+          "Membros fornecedores e acessos",
+          "Miembros proveedores y accesos",
+        )}
+        description={t(
+          "Grant individual access for supplier contacts with CPF, alphanumeric CNPJ and PIX.",
+          "Libere acesso individual para contatos de fornecedores com CPF, CNPJ alfanumérico e PIX.",
+          "Otorga acceso individual a contactos de proveedores con CPF, CNPJ alfanumérico y PIX.",
+        )}
+        section="supplier-members"
+        add={onCreate}
+        icon={Truck}
+      />
+
+      <div className="mb-4">
+        <div className="relative flex items-center">
+          <Search size={18} className="pointer-events-none absolute left-3 text-muted-foreground" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.currentTarget.value)}
+            placeholder={t(
+              "Search by supplier contact, CPF, CNPJ or PIX",
+              "Buscar por contato, CPF, CNPJ ou PIX",
+              "Buscar por contacto, CPF, CNPJ o PIX",
+            )}
+            aria-label={t(
+              "Search supplier contacts",
+              "Buscar contatos de fornecedores",
+              "Buscar contactos de proveedores",
+            )}
+            className="w-full rounded-lg border bg-background py-2.5 pr-10 pl-10 text-sm outline-none focus:ring-2 focus:ring-ring"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label={t("Clear search", "Limpar busca", "Limpiar búsqueda")}
+              className="absolute right-3 text-muted-foreground hover:text-foreground"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="ws-columns">
+        <Ledger
+          title={session.rede + " · " + t("Suppliers", "Fornecedores", "Proveedores")}
+          labels={[
+            t("Name and role", "Nome e perfil", "Nombre y perfil"),
+            t("Assignment", "Vínculo", "Asignación"),
+            t("Access", "Acesso", "Acceso"),
+          ]}
+          empty={!activeContact}
+          footer={
+            <>
+              <ShieldCheck size={17} />
+              {search.trim()
+                ? t(
+                    `${filtered.length} of ${contacts.length} contacts`,
+                    `${filtered.length} de ${contacts.length} contatos`,
+                    `${filtered.length} de ${contacts.length} contactos`,
+                  )
+                : t(
+                    "Independent supplier access directory.",
+                    "Cadastro independente de acessos de fornecedores.",
+                    "Directorio independiente de accesos de proveedores.",
+                  )}
+            </>
+          }
+        >
+          {filtered.map((c) => (
+            <div key={c.id} className="flex items-center gap-1">
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => setSelectedId(c.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setSelectedId(c.id);
+                  }
+                }}
+                className="min-w-0 flex-1 cursor-pointer"
+              >
+                <LedgerRow
+                  title={c.fullName}
+                  copy={supplierRoleLabel(c.role)}
+                  visual={<span className="cw-circle cw-yellow">{initials(c.fullName)}</span>}
+                  secondary={assignmentText(c)}
+                  status={<SupplierStatusBadge status={c.status} />}
+                  selected={activeContact?.id === c.id}
+                  select={() => setSelectedId(c.id)}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenDetail(c.id)}
+                aria-label={t(`Open ${c.fullName}`, `Abrir ${c.fullName}`, `Abrir ${c.fullName}`)}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted/70 hover:text-foreground"
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+          ))}
+        </Ledger>
+
+        <aside className="cw-card ws-panel ws-preview">
+          {activeContact ? (
+            <>
+              <div className="ws-person">
+                <SupplierMemberAvatar
+                  name={activeContact.fullName}
+                  avatarUrl={activeContact.avatarUrl}
+                  size="md"
+                />
+                <div className="min-w-0">
+                  <h2 className="truncate">{activeContact.fullName}</h2>
+                  <small className="block truncate">{supplierRoleLabel(activeContact.role)}</small>
+                  {activeContact.phone && (
+                    <small className="block truncate text-muted-foreground">
+                      {activeContact.phone}
+                    </small>
+                  )}
+                </div>
+                <SupplierStatusBadge status={activeContact.status} />
+              </div>
+              <hr />
+              <SupplierMemberPermissions role={activeContact.role} />
+              <button
+                className="cw-button cw-primary ws-bottom"
+                onClick={() => onOpenDetail(activeContact.id)}
+              >
+                <UserRound size={19} />
+                {t("Edit access", "Editar acesso", "Editar acceso")}
+              </button>
+            </>
+          ) : (
+            <>
+              <PanelTitle
+                title={t("Supplier access", "Acesso de fornecedor", "Acceso de proveedor")}
+                subtitle={t("No contacts yet", "Nenhum contato ainda", "Sin contactos aún")}
+              />
+              <p className="mt-3 text-muted-foreground">
+                {t(
+                  "Click Create access in the banner to register a supplier contact.",
+                  "Clique em Criar acesso no banner para cadastrar um contato de fornecedor.",
+                  "Haz clic en Crear acceso en el banner para registrar un contacto de proveedor.",
+                )}
+              </p>
+              <button className="cw-button cw-primary ws-bottom" onClick={onCreate}>
+                <Truck size={19} />
+                {t("Create access", "Criar acesso", "Crear acceso")}
+              </button>
+            </>
+          )}
+        </aside>
+      </div>
+    </>
+  );
+}
 
 function FirstSteps({ session, go, openQueue }: SetupProps) {
   const steps = [
@@ -60,7 +324,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
         "Membros fornecedores e acessos — cadastre contatos, CPF, CNPJ alfanumérico e PIX.",
         "Miembros proveedores y accesos — gestiona contactos, CPF, CNPJ alfanumérico y PIX.",
       ),
-      () => go({ section: "supplier-members", view: "new" }),
+      () => go({ section: "supplier-members" }),
     ],
     [
       Inbox,
@@ -73,6 +337,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
       openQueue,
     ],
   ] as const;
+
   return (
     <div className="ws-columns ws-intro">
       <section className="ws-brand">
@@ -126,13 +391,24 @@ export function Setup(props: SetupProps) {
   const api = useSetup();
   const { query } = api;
   const { data } = query;
+
+  const [localSupplierContacts, setLocalSupplierContacts] = useState<SupplierMember[]>([]);
+
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }, [page]);
 
-  const extData = data as SetupDataWithSupplierContacts | undefined;
-  const supplierContacts = extData?.supplierContacts ?? extData?.supplierMembers ?? [];
+  const supplierContacts = useMemo(() => {
+    const extData = data as SetupDataWithSupplierContacts | undefined;
+    const remoteContacts = (extData?.supplierContacts ??
+      extData?.supplierMembers ??
+      []) as unknown as SupplierMember[];
+    const byId = new Map<string, SupplierMember>();
+    for (const item of remoteContacts) byId.set(item.id, item);
+    for (const item of localSupplierContacts) byId.set(item.id, item);
+    return Array.from(byId.values());
+  }, [data, localSupplierContacts]);
 
   const hasRecord =
     !page.id ||
@@ -144,6 +420,17 @@ export function Setup(props: SetupProps) {
         : (data?.[page.section].some((r) => r.id === page.id) ?? false));
 
   const refresh = t("Refresh setup", "Atualizar cadastros", "Actualizar datos");
+
+  const isSupplierFormView =
+    page.view === "new" ||
+    page.view === "member-new" ||
+    page.view === "edit" ||
+    page.view === "member-edit";
+
+  const editingPerson =
+    page.view === "edit" || page.view === "member-edit"
+      ? supplierContacts.find((c) => c.id === page.id)
+      : undefined;
 
   return (
     <div className="ws-setup">
@@ -197,17 +484,42 @@ export function Setup(props: SetupProps) {
       ) : page.section === "supplies" ? (
         <Supplies {...props} key={page.section} data={data} api={api} />
       ) : page.section === "supplier-members" ? (
-        <SuppliersMembersForm
-          {...props}
-          key={page.section}
-          data={data}
-          api={api}
-          person={undefined}
-          {...(page.supplierId ? { supplierId: page.supplierId } : {})}
-          invite={async () => {
-            go({ section: "supplier-members" });
-          }}
-        />
+        isSupplierFormView ? (
+          <SuppliersMembersForm
+            {...props}
+            key={`supplier-form-${editingPerson?.id ?? "new"}`}
+            data={data}
+            api={api}
+            person={editingPerson}
+            {...(page.supplierId ? { supplierId: page.supplierId } : {})}
+            saveSupplierMember={async (payload) => {
+              const saved: SupplierMember = {
+                ...payload,
+                id: payload.id ?? `sup-contact-${Date.now()}`,
+              };
+              setLocalSupplierContacts((prev) => {
+                const idx = prev.findIndex((item) => item.id === saved.id);
+                if (idx >= 0) {
+                  const next = [...prev];
+                  next[idx] = saved;
+                  return next;
+                }
+                return [saved, ...prev];
+              });
+              return saved;
+            }}
+            invite={async () => {
+              go({ section: "supplier-members" });
+            }}
+          />
+        ) : (
+          <SupplierMembersHub
+            props={{ ...props, data } as SetupProps & { data: SetupDataWithSupplierContacts }}
+            contacts={supplierContacts}
+            onCreate={() => go({ section: "supplier-members", view: "new" })}
+            onOpenDetail={(id) => go({ section: "supplier-members", view: "edit", id })}
+          />
+        )
       ) : (
         <Team {...props} key={page.section} data={data} api={api} />
       )}
