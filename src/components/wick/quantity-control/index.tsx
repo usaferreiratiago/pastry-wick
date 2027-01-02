@@ -21,12 +21,20 @@ export function QuantityControl({
   errorId,
   onChange,
 }: QuantityControlProps) {
-  const quantity = Number(value);
+  const safeMin = Math.max(1, Math.trunc(minimum));
+  const safeMax = Math.max(safeMin, Math.trunc(maximum));
+  const parsed = Number(value.trim());
+  const hasValidNumber = value.trim() !== "" && Number.isFinite(parsed);
+  const quantity = hasValidNumber ? Math.trunc(parsed) : safeMin;
 
   function adjust(step: number) {
-    const next = Math.trunc(quantity) + step;
-    onChange(String(Math.min(maximum, Math.max(minimum, next))));
+    const next = Math.min(safeMax, Math.max(safeMin, quantity + step));
+    onChange(String(next));
   }
+
+  const quickOptions = Array.from(
+    new Set([safeMin, safeMin + 1, safeMin + 2].filter((n) => n >= safeMin && n <= safeMax)),
+  );
 
   return (
     <div className="mt-7">
@@ -37,7 +45,7 @@ export function QuantityControl({
         <div className="flex items-center rounded-[15px] border border-(--request-line) bg-card">
           <button
             type="button"
-            className="grid size-11 place-items-center rounded-xl text-primary"
+            className="grid size-11 cursor-pointer place-items-center rounded-xl text-primary disabled:cursor-not-allowed disabled:opacity-50"
             aria-label={
               t(
                 "Decrease quantity for item ",
@@ -45,7 +53,7 @@ export function QuantityControl({
                 "Reducir la cantidad del insumo ",
               ) + itemNumber
             }
-            disabled={quantity <= minimum}
+            disabled={quantity <= safeMin}
             onClick={() => adjust(-1)}
           >
             <Minus aria-hidden="true" size={17} />
@@ -53,11 +61,11 @@ export function QuantityControl({
           <Input
             type="number"
             inputMode="numeric"
-            min={minimum}
-            max={maximum}
+            min={safeMin}
+            max={safeMax}
             step={1}
             aria-label={t("Quantity ", "Quantidade ", "Cantidad ") + itemNumber}
-            aria-invalid={errorId ? true : undefined}
+            aria-invalid={Boolean(errorId)}
             aria-describedby={errorId}
             value={value}
             onChange={(event) => onChange(event.target.value)}
@@ -65,7 +73,7 @@ export function QuantityControl({
           />
           <button
             type="button"
-            className="grid size-11 place-items-center rounded-xl text-primary"
+            className="grid size-11 cursor-pointer place-items-center rounded-xl text-primary disabled:cursor-not-allowed disabled:opacity-50"
             aria-label={
               t(
                 "Increase quantity for item ",
@@ -73,17 +81,17 @@ export function QuantityControl({
                 "Aumentar la cantidad del insumo ",
               ) + itemNumber
             }
-            disabled={quantity >= maximum}
+            disabled={quantity >= safeMax}
             onClick={() => adjust(1)}
           >
             <Plus aria-hidden="true" size={17} />
           </button>
         </div>
       </div>
-      {(minimum > 1 || maximum < QUANTIDADE_MAXIMA) && (
+      {(safeMin > 1 || safeMax < QUANTIDADE_MAXIMA) && (
         <p className="mt-2 text-sm text-muted-foreground">
-          {t("Allowed quantity", "Quantidade permitida", "Cantidad permitida")} · {minimum}–
-          {maximum}
+          {t("Allowed quantity", "Quantidade permitida", "Cantidad permitida")} · {safeMin}–
+          {safeMax}
         </p>
       )}
       <div
@@ -97,19 +105,17 @@ export function QuantityControl({
         }
         className="mt-2.5 grid grid-cols-3 gap-2.75"
       >
-        {[minimum, minimum + 1, minimum + 2]
-          .filter((n) => n <= maximum)
-          .map((n) => (
-            <button
-              key={n}
-              className="request-option text-[22px]"
-              type="button"
-              aria-pressed={quantity === n}
-              onClick={() => onChange(String(n))}
-            >
-              {n}
-            </button>
-          ))}
+        {quickOptions.map((n) => (
+          <button
+            key={n}
+            className="request-option cursor-pointer text-[22px]"
+            type="button"
+            aria-pressed={hasValidNumber && quantity === n}
+            onClick={() => onChange(String(n))}
+          >
+            {n}
+          </button>
+        ))}
       </div>
     </div>
   );
