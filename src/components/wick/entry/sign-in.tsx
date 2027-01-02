@@ -163,10 +163,12 @@ export function SignIn({ desktop, initial, enter }: Props) {
             "Peça um código temporário à central para definir uma nova senha.",
             "Solicita un código temporal a la central para crear otra contraseña.",
           );
+
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }, [screen]);
+
   function change(next: Screen) {
     setScreen(next);
     setError(null);
@@ -183,6 +185,7 @@ export function SignIn({ desktop, initial, enter }: Props) {
       if (next === "recovery" && !email) setEmail(defaultEmail);
     }
   }
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
@@ -199,8 +202,11 @@ export function SignIn({ desktop, initial, enter }: Props) {
       setError("mismatch");
       return;
     }
-    const account = { tenantId: tenant.trim(), email: email.trim() };
-    const challenge = { ...account, purpose, code };
+    const account = {
+      tenantId: (configured || tenant).trim(),
+      email: email.trim().toLowerCase(),
+    };
+    const challenge = { ...account, purpose, code: code.trim() };
     setBusy(true);
     setError(null);
     try {
@@ -231,10 +237,12 @@ export function SignIn({ desktop, initial, enter }: Props) {
       setBusy(false);
     }
   }
+
   const codeLabel = first
     ? t("Activation code", "Código de ativação", "Código de activación")
     : t("Recovery code", "Código de recuperação", "Código de recuperación");
   const showSample = demo && verify && demoOperation.hasSampleCode(email, purpose);
+
   return (
     <main className={`entry-shell ${desktop ? "desktop" : "mx-auto max-w-122.5"}`}>
       {(desktop || (login && !failed)) && <Brand desktop={desktop} />}
@@ -456,7 +464,11 @@ export function SignIn({ desktop, initial, enter }: Props) {
                 )}
               </Help>
             )}
-            <button className="main-action mt-1" disabled={verify && code.length !== 6}>
+            <button
+              type="submit"
+              className="main-action mt-1"
+              disabled={verify && code.length !== 6}
+            >
               <ArrowRight size={20} />
               {busy
                 ? "…"
@@ -473,17 +485,32 @@ export function SignIn({ desktop, initial, enter }: Props) {
         {login ? (
           <div className="mt-3">
             {desktop && (
-              <button className="text-action" disabled={busy} onClick={() => change("recovery")}>
+              <button
+                type="button"
+                className="text-action"
+                disabled={busy}
+                onClick={() => change("recovery")}
+              >
                 {forgot}
               </button>
             )}
-            <button className="alt-action" disabled={busy} onClick={() => change("activation")}>
+            <button
+              type="button"
+              className="alt-action"
+              disabled={busy}
+              onClick={() => change("activation")}
+            >
               <KeyRound size={21} />
               {firstLabel}
             </button>
           </div>
         ) : (
-          <button className="text-action mt-3" disabled={busy} onClick={() => change("login")}>
+          <button
+            type="button"
+            className="text-action mt-3"
+            disabled={busy}
+            onClick={() => change("login")}
+          >
             {t("Back to sign in", "Voltar ao login", "Volver al inicio de sesión")}
           </button>
         )}

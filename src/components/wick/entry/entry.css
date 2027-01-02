@@ -63,18 +63,25 @@
   border-radius: 15px;
   padding: 12px;
 }
+.entry-shell :is(button, a[href]):not(:disabled) {
+  cursor: pointer;
+}
+.entry-shell button:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
 .entry-shell .main-action {
   background: #c52226;
   color: white;
 }
-.entry-shell .main-action:hover {
+.entry-shell .main-action:hover:not(:disabled) {
   background: var(--primary);
 }
 .entry-shell .alt-action {
   background: white;
   border: 1px solid var(--border);
 }
-.entry-shell .alt-action:hover {
+.entry-shell .alt-action:hover:not(:disabled) {
   border-color: var(--primary);
 }
 .entry-shell .text-action {

@@ -17,6 +17,7 @@ export function BackBar({ title, back }: { title: string; back: () => void }) {
     </header>
   );
 }
+
 export function Help({ title, children }: { title: string; children: ReactNode }) {
   return (
     <aside className="flex gap-3 rounded-[17px] bg-[#fff0c4] px-4 py-5 text-sm leading-5">
@@ -30,13 +31,17 @@ export function Help({ title, children }: { title: string; children: ReactNode }
     </aside>
   );
 }
+
 export function Identity({ name, detail }: { name: string; detail: string }) {
-  const initials = name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase();
+  const initials =
+    name
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0])
+      .join("")
+      .toUpperCase() || "W";
   return (
     <div className="flex min-h-21 items-center gap-3 rounded-[19px] border bg-white px-4 py-3">
       <span className="grid size-12 shrink-0 place-items-center rounded-full bg-[#fff0c4] text-lg font-bold text-primary">

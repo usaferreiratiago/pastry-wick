@@ -29,6 +29,7 @@ type Props = {
 };
 
 const shortName = (value: string) => value.replace(/^(Carrinho|Cart|Carrito)\s+/i, "");
+
 export function Assignment({ session, screen, change, close, choose, canReturn, refresh }: Props) {
   const [current, pick] = useState(session.locationId);
   const [busy, setBusy] = useState(false);
@@ -38,8 +39,19 @@ export function Assignment({ session, screen, change, close, choose, canReturn, 
   const logout = screen === "logout";
   const blocked = screen === "blocked" || (!locations.length && !logout);
   const list = screen === "choose" && !blocked;
+
+  useEffect(() => {
+    pick(session.locationId);
+  }, [session.locationId]);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    setFailed(false);
+  }, [screen]);
+
   const back = () =>
     change(canReturn ? null : screen === "confirm" || blocked ? "logout" : "confirm");
+
   const identity = (
     <Identity
       name={session.nome}
@@ -52,11 +64,13 @@ export function Assignment({ session, screen, change, close, choose, canReturn, 
       }
     />
   );
+
   const illustration = (
     <div className="flex h-46.25 items-center justify-center rounded-2xl bg-primary p-2">
       <img src="/wick/cart.svg" className="h-full max-w-full" alt="" />
     </div>
   );
+
   const title = logout
     ? t("My account", "Minha conta", "Mi cuenta")
     : blocked
@@ -64,10 +78,7 @@ export function Assignment({ session, screen, change, close, choose, canReturn, 
       : list
         ? t("Switch location", "Trocar de ponto", "Cambiar de punto")
         : t("Access", "Acesso", "Acceso");
-  useEffect(() => {
-    window.scrollTo(0, 0);
-    setFailed(false);
-  }, [screen]);
+
   async function act(fn: () => Promise<boolean>) {
     if (busy) return;
     setBusy(true);
@@ -80,6 +91,7 @@ export function Assignment({ session, screen, change, close, choose, canReturn, 
       setBusy(false);
     }
   }
+
   return (
     <main className="entry-shell mx-auto flex max-w-122.5 flex-col gap-7 px-5 py-5">
       <BackBar title={title} back={back} />
@@ -216,22 +228,23 @@ export function Assignment({ session, screen, change, close, choose, canReturn, 
           )}
           {logout ? (
             <>
-              <button className="alt-action" onClick={back}>
+              <button type="button" className="alt-action" onClick={back}>
                 <Store size={19} />
                 {t("Stay signed in", "Continuar na conta", "Continuar en la cuenta")}
               </button>
-              <button className="main-action" onClick={() => void act(close)}>
+              <button type="button" className="main-action" onClick={() => void act(close)}>
                 <LogOut size={19} />
                 {t("Confirm sign out", "Confirmar saída", "Confirmar cierre de sesión")}
               </button>
             </>
           ) : blocked ? (
             <>
-              <button className="alt-action" onClick={() => void act(close)}>
+              <button type="button" className="alt-action" onClick={() => void act(close)}>
                 <LockKeyhole size={19} />
                 {t("Back to sign in", "Voltar ao login", "Volver al inicio de sesión")}
               </button>
               <button
+                type="button"
                 className="main-action"
                 onClick={() =>
                   void act(async () => {
@@ -246,17 +259,18 @@ export function Assignment({ session, screen, change, close, choose, canReturn, 
               </button>
             </>
           ) : list ? (
-            <button className="text-action" onClick={() => void act(close)}>
+            <button type="button" className="text-action" onClick={() => void act(close)}>
               <UserRound size={19} />
               {t("Use another account", "Usar outra conta", "Usar otra cuenta")}
             </button>
           ) : (
             <>
-              <button className="alt-action" onClick={() => change("choose")}>
+              <button type="button" className="alt-action" onClick={() => change("choose")}>
                 <ArrowLeftRight size={20} />
                 {t("Switch location", "Trocar de ponto", "Cambiar de punto")}
               </button>
               <button
+                type="button"
                 className="main-action"
                 onClick={() => location && void act(() => choose(location.id))}
               >
