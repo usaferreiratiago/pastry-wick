@@ -14,7 +14,7 @@ type ReceiptProps = {
   onBack: () => void;
   onCloseCheck?: (() => void) | undefined;
   pending?: boolean | undefined;
-  children: ReactNode;
+  children?: ReactNode;
 };
 
 export function Receipt({ order, onBack, onCloseCheck, pending = false, children }: ReceiptProps) {
@@ -28,6 +28,8 @@ export function Receipt({ order, onBack, onCloseCheck, pending = false, children
   const received = order.historico.find((event) => event.status === "recebida");
   const at = received?.em ?? order.atualizadaEm;
   const handleBack = onCloseCheck ?? onBack;
+  const code = order.codigo.replace(/^REP-/, "#");
+  const formattedCart = cartName(order.local).replace(" · ", "   /   ");
 
   return (
     <section className="wick-tracking">
@@ -47,7 +49,7 @@ export function Receipt({ order, onBack, onCloseCheck, pending = false, children
       <div className="mt-7.25 grid min-h-57.75 grid-cols-[minmax(0,1fr)_48%] gap-1 rounded-4xl bg-primary py-5 pr-2 pl-4.5 text-white">
         <div>
           <p className="mt-1 text-[11px] font-bold uppercase tracking-[.08em] text-secondary">
-            {t("Request", "Pedido", "Solicitud")} {order.codigo.replace(/^REP-/, "#")}
+            {t("Request", "Pedido", "Solicitud")} {code}
           </p>
           <h1 ref={title} tabIndex={-1} className="mt-5 text-[28px] leading-tight outline-none">
             {t("All set!", "Tudo certo!", "¡Todo listo!")}
@@ -64,7 +66,7 @@ export function Receipt({ order, onBack, onCloseCheck, pending = false, children
       </div>
       <section className="tracking-card tracking-receipt mt-5.5 px-4 pt-5">
         <p className="text-[11px] font-bold tracking-[.08em] text-(--tracking-red) uppercase">
-          {cartName(order.local).replace(" · ", "   /   ")}
+          {formattedCart}
         </p>
         <ul className="mt-3 mb-4.25 space-y-2">
           {order.itens.map((item) => (
@@ -76,7 +78,7 @@ export function Receipt({ order, onBack, onCloseCheck, pending = false, children
         <dl className="tracking-summary">
           <div>
             <dt>{t("Received by", "Recebido por", "Recibido por")}</dt>
-            <dd>{received?.por ?? "—"}</dd>
+            <dd>{received?.por ?? order.responsavel ?? "—"}</dd>
           </div>
           <div>
             <dt>{t("Time", "Horário", "Hora")}</dt>

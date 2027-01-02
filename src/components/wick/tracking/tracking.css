@@ -22,7 +22,7 @@
 }
 .wick-tracking button:disabled {
   opacity: 0.6;
-  cursor: wait;
+  cursor: not-allowed;
 }
 .wick-tracking :is(button, a):focus-visible {
   outline: 3px solid var(--ring);
@@ -41,7 +41,7 @@
   font-size: 1rem;
   font-weight: 700;
 }
-.wick-tracking .tracking-primary:hover {
+.wick-tracking .tracking-primary:hover:not(:disabled) {
   background: var(--primary);
 }
 .wick-tracking .tracking-card {

@@ -49,14 +49,14 @@ export function Timeline({
 
   return (
     <ol
-      className="tracking-card mt-[18px] px-[17px] py-5"
+      className="tracking-card mt-4.5 px-4.25 py-5"
       aria-label={t("Request progress", "Andamento do pedido", "Progreso de la solicitud")}
     >
       {ETAPAS_DO_FLUXO.map((stage) => {
         if (stage === "cancelada") return null;
         const event = order.historico.find((e) => e.status === stage);
         const current = stage === order.status;
-        const completed = !!event && !current;
+        const completed = Boolean(event) && !current;
         const Icon = completed ? Check : icons[stage];
         return (
           <li

@@ -9,7 +9,7 @@ import {
   PackageOpen,
   X,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   AlertDialog,
@@ -173,8 +173,15 @@ export function Tracking({ order, session, onBack }: TrackingProps) {
   const attempt = useRef<{ action: string; key: string } | null>(null);
   const inFlight = useRef(false);
   const pending = receive.isPending || cancel.isPending;
+
+  useEffect(() => {
+    if (checkingId && (checkingId !== order.id || order.status !== "despachada")) {
+      setCheckingId(null);
+    }
+  }, [checkingId, order.id, order.status]);
+
   const checking = checkingId === order.id && order.status === "despachada";
-  const canCancel = usandoExemploLocal && order.status === "solicitada";
+  const canCancel = order.status === "solicitada";
   const version = order.version ?? order.historico.length;
   const title = t("Request ", "Pedido ", "Solicitud ") + order.codigo.replace(/^REP-/, "#");
   const location = order.local.replace(/^(Carrinho|Cart|Carrito)\s+/i, "");
