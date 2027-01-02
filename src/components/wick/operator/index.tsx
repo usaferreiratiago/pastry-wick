@@ -26,8 +26,9 @@ function Updates({ orders, select }: { orders: Reposicao[]; select: Select }) {
   return events.length ? (
     <ul className="divide-y rounded-2xl border bg-white">
       {events.map(({ order, event }) => (
-        <li key={order.id + event.status}>
+        <li key={`${order.id}-${event.status}-${event.em}`}>
           <button
+            type="button"
             className="flex w-full items-center gap-3 px-4 py-5 text-left hover:text-primary"
             onClick={() => select(order.id)}
           >
@@ -67,17 +68,19 @@ export function Operator({ session, orderId, select }: Props) {
     ["updates", Bell, t("Updates", "Avisos", "Avisos")],
     ["profile", UserRound, t("Profile", "Perfil", "Perfil")],
   ] as const;
-  const initials = session.nome
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((name) => name.charAt(0))
-    .join("")
-    .toUpperCase();
+  const initials =
+    session.nome
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((name) => name.charAt(0))
+      .join("")
+      .toUpperCase() || "W";
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [tab, orderId, draft]);
+
   const notice = requests.isPending ? (
     <ListaCarregando />
   ) : requests.isError ? (
@@ -86,6 +89,7 @@ export function Operator({ session, orderId, select }: Props) {
       aoTentarDeNovo={() => void requests.refetch()}
     />
   ) : null;
+
   if (draft || orderId)
     return (
       <main className="mx-auto w-full max-w-122.5 px-5 py-5">
@@ -111,6 +115,7 @@ export function Operator({ session, orderId, select }: Props) {
               />
             )}
             <button
+              type="button"
               className="min-h-12 rounded-xl bg-primary font-bold text-white"
               onClick={() => select()}
             >
@@ -123,6 +128,7 @@ export function Operator({ session, orderId, select }: Props) {
 
   const newOrder = (
     <button
+      type="button"
       className="flex w-full items-center gap-3 rounded-[18px] border bg-white p-3.5 text-left hover:border-primary"
       onClick={() => start()}
     >
@@ -147,6 +153,7 @@ export function Operator({ session, orderId, select }: Props) {
           {tabs.map(([id, Icon, label]) => (
             <button
               key={id}
+              type="button"
               aria-current={tab === id ? "page" : undefined}
               onClick={() => setTab(id)}
               className={`group flex min-w-[22%] flex-col items-center gap-1 text-[13px] hover:text-primary md:min-w-0 md:flex-row md:rounded-full md:px-3 md:py-2 md:text-sm ${tab === id ? "font-bold text-primary md:bg-orange-100" : "font-medium text-muted-foreground"}`}
@@ -161,6 +168,7 @@ export function Operator({ session, orderId, select }: Props) {
           ))}
         </nav>
         <button
+          type="button"
           className="flex items-center gap-3 text-sm font-bold"
           onClick={() => setTab("profile")}
         >
@@ -196,6 +204,7 @@ export function Operator({ session, orderId, select }: Props) {
                     </h2>
                     {open.length > 1 && (
                       <button
+                        type="button"
                         className="min-h-11 text-sm font-bold text-primary"
                         onClick={() => setTab("orders")}
                       >

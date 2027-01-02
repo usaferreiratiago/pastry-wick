@@ -6,7 +6,6 @@ import { t } from "@/lib/i18n";
 import { supplyImage, quantityLabel, packaging, supplyName } from "@/lib/reposicao/presentation";
 import { ROTULO_STATUS } from "@/lib/reposicao/regras";
 import type { Sessao } from "@/lib/sessao";
-import { Language } from "../language";
 
 type Start = (itemId?: string) => void;
 
@@ -22,7 +21,7 @@ export function CartCard({
   select: (id: string) => void;
 }) {
   return (
-    <div className="relative flex min-h-57.5 flex-col items-start justify-between gap-6 overflow-hidden rounded-[22px] bg-primary px-4.5 py-5.5xt-white sm:min-h-64 sm:p-6">
+    <div className="relative flex min-h-57.5 flex-col items-start justify-between gap-6 overflow-hidden rounded-[22px] bg-primary px-4.5 py-5.5 text-white sm:min-h-64 sm:p-6">
       <div className="relative z-10 w-[60%]">
         <p className="text-xs font-extrabold tracking-[.12em] text-secondary uppercase">
           {session.rede}
@@ -34,6 +33,7 @@ export function CartCard({
       </div>
       <img className="absolute right-2 bottom-5 w-[44%] max-w-52.5" src="/wick/cart.svg" alt="" />
       <button
+        type="button"
         onClick={() => (active ? select(active.id) : start())}
         className="relative z-10 flex min-h-14 max-w-[55%] items-center justify-center gap-2 rounded-2xl bg-secondary px-3 py-2 text-[15px] leading-tight font-extrabold text-foreground hover:brightness-105 sm:px-5 sm:text-base"
       >
@@ -55,6 +55,7 @@ export function QuickOrder({ start }: { start: Start }) {
           {t("Quick order", "Reposição rápida", "Pedido rápido")}
         </h2>
         <button
+          type="button"
           className="inline-flex min-h-11 items-center gap-1 text-sm font-bold text-primary"
           onClick={() => start()}
         >
@@ -62,7 +63,11 @@ export function QuickOrder({ start }: { start: Start }) {
         </button>
       </div>
       {supplies.isError ? (
-        <button className="min-h-11 font-bold text-primary" onClick={() => void supplies.refetch()}>
+        <button
+          type="button"
+          className="min-h-11 font-bold text-primary"
+          onClick={() => void supplies.refetch()}
+        >
           {t("Retry loading supplies", "Carregar insumos novamente", "Volver a cargar insumos")}
         </button>
       ) : supplies.isPending ? (
@@ -75,6 +80,7 @@ export function QuickOrder({ start }: { start: Start }) {
         <div className="grid grid-cols-2 gap-3">
           {supplies.data.slice(0, 2).map((item) => (
             <button
+              type="button"
               className="relative flex flex-col items-start gap-1 rounded-[18px] border bg-white px-3.5 pt-2.5 pb-4 text-left hover:border-primary"
               key={item.id}
               onClick={() => start(item.id)}
@@ -113,6 +119,7 @@ export function OrderCard({
   const received = order.status === "recebida";
   return (
     <button
+      type="button"
       onClick={() => select(order.id)}
       className="block w-full rounded-[19px] border bg-white p-4 text-left hover:border-primary"
     >
