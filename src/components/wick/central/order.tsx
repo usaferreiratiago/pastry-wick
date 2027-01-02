@@ -65,7 +65,7 @@ function Timeline({ r }: { r: Reposicao }) {
       {r.historico.map((e) => {
         const Icon = icons[e.status];
         return (
-          <li key={e.status}>
+          <li key={`${e.status}-${e.em}`}>
             <span className="cw-circle" data-stage={e.status}>
               <Icon size={17} />
             </span>
@@ -98,7 +98,7 @@ function Progress({ r }: { r: Reposicao }) {
         {ETAPAS_DO_FLUXO.map((stage) => {
           const event = r.historico.find((e) => e.status === stage);
           const current = stage === r.status;
-          const completed = event && !current;
+          const completed = Boolean(event && !current);
           const Icon = completed ? Check : icons[stage];
           const expected = stage === "recebida" && r.estimatedArrivalAt;
           return (

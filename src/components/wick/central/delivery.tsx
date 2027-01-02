@@ -60,7 +60,7 @@ export function Dispatch({
   error: string;
 }) {
   const [name, setName] = useState("");
-  const [arrival, setArrival] = useState(suggestedArrival);
+  const [arrival, setArrival] = useState(() => suggestedArrival());
   const [review, setReview] = useState<DeliveryInfo | null>(null);
   const [validationError, setValidationError] = useState("");
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -96,7 +96,10 @@ export function Dispatch({
       return;
     }
     setValidationError("");
-    setReview({ courierName: name.trim(), estimatedArrivalAt: new Date(arrival).toISOString() });
+    setReview({
+      courierName: name.trim(),
+      estimatedArrivalAt: new Date(arrival).toISOString(),
+    });
     titleRef.current?.focus();
   }
 

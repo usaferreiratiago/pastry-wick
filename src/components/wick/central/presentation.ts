@@ -5,7 +5,7 @@ import { cartName, quantityLabel as quantity } from "@/lib/reposicao/presentatio
 import type { Sessao } from "@/lib/sessao";
 
 export function stageLabel(status: StatusReposicao) {
-  const labels = {
+  const labels: Record<StatusReposicao, string> = {
     solicitada: t("Requested", "Solicitado", "Solicitado"),
     assumida: t("Being prepared", "Em separação", "En preparación"),
     despachada: t("On the way", "A caminho", "En camino"),
@@ -63,7 +63,6 @@ export function summary(r: Reposicao) {
   return quantity(first) + (others.length ? " +" + others.length : "");
 }
 
-// Only localize the built-in examples. Never rewrite notes entered by an operator.
 export function note(r: Reposicao) {
   return r.id.startsWith("rep-exemplo-") ? translateSeedNote(r.observacao) : r.observacao;
 }

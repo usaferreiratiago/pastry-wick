@@ -137,7 +137,6 @@ export function Central({
     locked.current = true;
     setError("");
     const version = r.version ?? r.historico.length;
-    // Keep the key on retries. Changes to the delivery start a new intent.
     const intent = JSON.stringify([session.tenantId, session.userId, r.id, version, delivery]);
     try {
       const idempotencyKey = attempts.current.get(intent) ?? crypto.randomUUID();
