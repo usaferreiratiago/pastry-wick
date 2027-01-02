@@ -35,7 +35,15 @@ export type Controls = SetupProps & {
 export type SupplierContactRecord = {
   id: string;
   fullName: string;
+  email?: string | undefined;
+  role?: "operator" | "dispatch" | "manager" | undefined;
+  status?: "INVITED" | "ACTIVE" | "SUSPENDED" | undefined;
   supplierId?: string | undefined;
+  cpf?: string | undefined;
+  cnpj?: string | undefined;
+  phone?: string | undefined;
+  pixKey?: string | undefined;
+  avatarUrl?: string | undefined;
 };
 
 export type SetupDataWithSupplierContacts = SetupData & {
@@ -183,7 +191,7 @@ export function pageTitle(page: Page, data: SetupData | undefined) {
       "Editar contacto del proveedor",
     );
   }
-  if (page.id && page.view) {
+  if (page.id) {
     if (page.section === "carts") {
       const cart = data?.carts.find((c) => c.id === page.id);
       if (cart) return cartTitle(cart);
@@ -220,13 +228,13 @@ export const fullAddress = (cart: Pick<Cart, "street" | "number" | "district" | 
   [streetAddress(cart), districtAddress(cart)].filter(Boolean).join(", ");
 
 export function googleMapsUrl(cart: Pick<Cart, "street" | "number" | "district" | "city">) {
-  const query = fullAddress(cart);
+  const query = fullAddress(cart).trim();
   if (!query) return null;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
 export function googleMapsEmbedUrl(cart: Pick<Cart, "street" | "number" | "district" | "city">) {
-  const query = fullAddress(cart);
+  const query = fullAddress(cart).trim();
   if (!query) return null;
   return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&t=k&z=17&ie=UTF8&iwloc=&output=embed`;
 }
@@ -243,7 +251,8 @@ export function roleLabel(role: AccessRole) {
   }[role];
 }
 
-export function formatCpf(value: string) {
+export function formatCpf(value: string | null | undefined) {
+  if (typeof value !== "string") return "";
   const digits = value.replace(/\D+/g, "").slice(0, 11);
   return digits
     .replace(/(\d{3})(\d)/, "$1.$2")
@@ -251,7 +260,8 @@ export function formatCpf(value: string) {
     .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
 }
 
-export function isValidCpf(value: string) {
+export function isValidCpf(value: string | null | undefined) {
+  if (typeof value !== "string") return false;
   const digits = value.replace(/\D+/g, "");
   if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return false;
 
@@ -268,14 +278,15 @@ export function isValidCpf(value: string) {
   return check === Number(digits[10]);
 }
 
-export function normalizeCnpjAlnum(value: string) {
+export function normalizeCnpjAlnum(value: string | null | undefined) {
+  if (typeof value !== "string") return "";
   return value
     .replace(/[^A-Za-z0-9]+/g, "")
     .toUpperCase()
     .slice(0, 14);
 }
 
-export function formatCnpjAlnum(value: string) {
+export function formatCnpjAlnum(value: string | null | undefined) {
   const chars = normalizeCnpjAlnum(value);
   return chars
     .replace(/^([A-Z0-9]{2})([A-Z0-9])/, "$1.$2")
@@ -290,7 +301,7 @@ function charToCnpjValue(ch: string) {
   return code - 55;
 }
 
-export function isValidCnpjAlnum(value: string) {
+export function isValidCnpjAlnum(value: string | null | undefined) {
   const chars = normalizeCnpjAlnum(value);
   if (chars.length !== 14 || /^([A-Z0-9])\1{13}$/.test(chars)) return false;
 
@@ -322,12 +333,14 @@ export function isValidCnpjAlnum(value: string) {
   return d2 === charToCnpjValue(chars[13]!);
 }
 
-export function formatSsn(value: string) {
+export function formatSsn(value: string | null | undefined) {
+  if (typeof value !== "string") return "";
   const digits = value.replace(/\D+/g, "").slice(0, 9);
   return digits.replace(/(\d{3})(\d)/, "$1-$2").replace(/(\d{3}-\d{2})(\d)/, "$1-$2");
 }
 
-export function isValidSsn(value: string) {
+export function isValidSsn(value: string | null | undefined) {
+  if (typeof value !== "string") return false;
   const digits = value.replace(/\D+/g, "");
   return digits.length === 9 && !/^0{9}$/.test(digits);
 }

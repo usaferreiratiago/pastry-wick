@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   Boxes,
@@ -10,7 +10,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import type { Member, MemberInput, Supply } from "@/hooks/use-setup";
+import type { Member, Supply } from "@/hooks/use-setup";
 import { t } from "@/lib/i18n";
 import { packaging, quantityLabel, supplyImage, supplyName } from "@/lib/reposicao/presentation";
 import {
@@ -103,6 +103,58 @@ const availableLabel = () => t("Available", "Disponível", "Disponible");
 const perOrder = () => t("Per order", "Por pedido", "Por pedido");
 const backLabel = () => t("Back to catalog", "Voltar ao catálogo", "Volver al catálogo");
 const catalog = () => t("Replenishment catalog", "Catálogo de reposição", "Catálogo de reposición");
+
+function getAuthHeaders(): HeadersInit {
+  const token =
+    typeof window !== "undefined" ? window.localStorage.getItem("wick.access_token") : null;
+  return {
+    Accept: "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+async function fetchSupplierMembersApi(supplierId: string): Promise<SupplierMember[]> {
+  const query = supplierId ? `?supplierId=${encodeURIComponent(supplierId)}` : "";
+  const res = await fetch(`/api/v1/supplier-members${query}`, {
+    method: "GET",
+    credentials: "include",
+    headers: getAuthHeaders(),
+  });
+  if (res.status === 404) return [];
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(body?.message || `HTTP ${res.status}`);
+  }
+  const body = (await res.json()) as { data?: SupplierMember[] } | SupplierMember[];
+  if (Array.isArray(body)) return body;
+  return Array.isArray(body.data) ? body.data : [];
+}
+
+async function persistSupplierMemberApi(payload: SupplierMemberInput): Promise<SupplierMember> {
+  const isUpdate = Boolean(payload.id);
+  const url = isUpdate
+    ? `/api/v1/supplier-members/${encodeURIComponent(payload.id!)}`
+    : "/api/v1/supplier-members";
+  const res = await fetch(url, {
+    method: isUpdate ? "PATCH" : "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(body?.message || `HTTP ${res.status}`);
+  }
+  const body = (await res.json()) as { data?: SupplierMember } | SupplierMember;
+  const saved = "data" in body && body.data ? body.data : (body as SupplierMember);
+  if (!saved?.id) {
+    throw new Error("Resposta inválida do servidor ao salvar contato do fornecedor.");
+  }
+  return saved;
+}
 
 function stripAccentsLower(value: string) {
   return value
@@ -268,6 +320,11 @@ function SupplyEditor({
   const cancel = () => go(item ? { section: "supplies", id: item.id } : { section: "supplies" });
 
   async function save() {
+    if (!value.name) {
+      throw new Error(
+        t("Enter the supply name.", "Informe o nome do insumo.", "Ingresa el nombre del insumo."),
+      );
+    }
     if (!valid)
       throw new Error(
         t(
@@ -330,7 +387,7 @@ function SupplyEditor({
                   role="radio"
                   aria-checked={selected}
                   onClick={() => setDraft({ ...draft, icon: option.value })}
-                  className={`flex flex-col items-center justify-center gap-1 rounded-lg border p-2 text-center text-xs transition ${
+                  className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border p-2 text-center text-xs transition ${
                     selected
                       ? "border-primary bg-primary/10 ring-2 ring-primary/30"
                       : "border-border bg-background hover:bg-muted/60"
@@ -501,7 +558,7 @@ function SupplySaved({
           </Info>
           <footer className="ws-actions">
             <button
-              className="cw-button cw-primary"
+              className="cw-button cw-primary cursor-pointer"
               onClick={() => go({ section: "supplies", id: item.id })}
             >
               <ArrowLeft size={19} />
@@ -556,6 +613,7 @@ export function Supplies({ page, api, session, data, go }: Controls) {
   const [supplierMembers, setSupplierMembers] = useState<SupplierMember[]>(
     () => extApi.supplierMembers ?? [],
   );
+  const [membersError, setMembersError] = useState<string | null>(null);
   const [savedMemberNotice, setSavedMemberNotice] = useState<SupplierMember | null>(null);
 
   const filteredSupplies = useMemo(
@@ -581,6 +639,32 @@ export function Supplies({ page, api, session, data, go }: Controls) {
 
   const activeSupplierId = page.supplierId ?? suppliers[0]?.id ?? "default-supplier";
 
+  useEffect(() => {
+    if (teamMode === "catalog" || extApi.supplierMembers) return;
+    let active = true;
+    setMembersError(null);
+    fetchSupplierMembersApi(activeSupplierId)
+      .then((rows) => {
+        if (active) setSupplierMembers(rows);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setMembersError(
+            err instanceof Error
+              ? err.message
+              : t(
+                  "Failed to load supplier contacts.",
+                  "Falha ao carregar contatos do fornecedor.",
+                  "Error al cargar contactos del proveedor.",
+                ),
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [teamMode, activeSupplierId, extApi.supplierMembers]);
+
   const editingSupplierMember = useMemo(() => {
     if (!editingMemberId) return undefined;
     return supplierMembers.find((m) => m.id === editingMemberId);
@@ -589,16 +673,26 @@ export function Supplies({ page, api, session, data, go }: Controls) {
   async function handleSaveSupplierMember(payload: SupplierMemberInput): Promise<SupplierMember> {
     const saved = extApi.saveSupplierMember
       ? await extApi.saveSupplierMember(payload)
-      : ((await api.saveMember(payload as MemberInput)) as SupplierMember);
+      : await persistSupplierMemberApi(payload);
+
+    if (!saved?.id) {
+      throw new Error(
+        t(
+          "Server did not return a valid contact ID.",
+          "Servidor não retornou um ID válido para o contato.",
+          "El servidor no devolvió un ID válido para el contacto.",
+        ),
+      );
+    }
 
     const normalized: SupplierMember = {
       ...payload,
       ...saved,
-      id: saved.id ?? payload.id ?? `sup-member-${Date.now()}`,
-      supplierId: payload.supplierId ?? activeSupplierId,
-      pixKey: payload.pixKey ?? "",
-      phone: payload.phone ?? "",
-      notes: payload.notes ?? "",
+      id: saved.id,
+      supplierId: saved.supplierId ?? payload.supplierId ?? activeSupplierId,
+      pixKey: saved.pixKey ?? payload.pixKey ?? "",
+      phone: saved.phone ?? payload.phone ?? "",
+      notes: saved.notes ?? payload.notes ?? "",
     };
 
     setSupplierMembers((prev) => {
@@ -607,6 +701,7 @@ export function Supplies({ page, api, session, data, go }: Controls) {
         ? prev.map((m) => (m.id === normalized.id ? normalized : m))
         : [normalized, ...prev];
     });
+    setMembersError(null);
     setSavedMemberNotice(normalized);
     return normalized;
   }
@@ -669,7 +764,7 @@ export function Supplies({ page, api, session, data, go }: Controls) {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
-            className="cw-button inline-flex items-center gap-1.5"
+            className="cw-button inline-flex cursor-pointer items-center gap-1.5"
             onClick={() => {
               setEditingMemberId(undefined);
               setTeamMode("catalog");
@@ -682,7 +777,7 @@ export function Supplies({ page, api, session, data, go }: Controls) {
           {teamMode === "members" && (
             <button
               type="button"
-              className="cw-button cw-primary"
+              className="cw-button cw-primary cursor-pointer"
               onClick={() => {
                 setEditingMemberId(undefined);
                 setTeamMode("new");
@@ -692,6 +787,14 @@ export function Supplies({ page, api, session, data, go }: Controls) {
             </button>
           )}
         </div>
+        {membersError && teamMode === "members" && (
+          <div
+            role="alert"
+            className="mb-4 rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            {membersError}
+          </div>
+        )}
         {savedMemberNotice && teamMode === "members" && (
           <div className="mb-4 rounded-xl border bg-muted/40 p-3 text-sm">
             <strong>{savedMemberNotice.fullName}</strong> {t("saved.", "salvo.", "guardado.")}
@@ -795,7 +898,7 @@ export function Supplies({ page, api, session, data, go }: Controls) {
               type="button"
               onClick={() => setSearch("")}
               aria-label={t("Clear search", "Limpar busca", "Limpiar búsqueda")}
-              className="absolute right-3 text-muted-foreground hover:text-foreground"
+              className="absolute right-3 cursor-pointer text-muted-foreground hover:text-foreground"
             >
               <X size={16} />
             </button>
@@ -807,7 +910,7 @@ export function Supplies({ page, api, session, data, go }: Controls) {
             setEditingMemberId(undefined);
             setTeamMode("members");
           }}
-          className="cw-button inline-flex items-center gap-1.5"
+          className="cw-button inline-flex cursor-pointer items-center gap-1.5"
         >
           <Users size={16} />
           {t("Supplier team", "Equipe do fornecedor", "Equipo del proveedor")}
@@ -877,7 +980,7 @@ export function Supplies({ page, api, session, data, go }: Controls) {
                   `Editar ${resolveSupplyName(s.name)}`,
                   `Editar ${resolveSupplyName(s.name)}`,
                 )}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted/70 hover:text-foreground"
+                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted/70 hover:text-foreground"
               >
                 <ChevronRight size={18} />
               </button>
@@ -898,7 +1001,10 @@ export function Supplies({ page, api, session, data, go }: Controls) {
             <Info name={perOrder()}>
               {listItem.minQuantity}–{listItem.maxQuantity} × {listItem.content}
             </Info>
-            <button className="cw-button cw-primary ws-bottom" onClick={() => edit(listItem)}>
+            <button
+              className="cw-button cw-primary ws-bottom cursor-pointer"
+              onClick={() => edit(listItem)}
+            >
               <Pencil size={19} />
               {t("Edit supply", "Editar insumo", "Editar insumo")}
             </button>

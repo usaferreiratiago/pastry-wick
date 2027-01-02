@@ -25,6 +25,8 @@ import { Badge, Banner, Info, Ledger, LedgerRow, Note, PanelTitle, Row } from ".
 type TeamMember = Member & {
   phone?: string | undefined;
   cpf?: string | undefined;
+  pixKey?: string | undefined;
+  avatarUrl?: string | undefined;
 };
 
 function normalizeSearch(value: string) {
@@ -52,6 +54,7 @@ function matchesMember(member: TeamMember, carts: Cart[], query: string) {
       member.fullName,
       member.email,
       member.phone,
+      member.pixKey,
       roleLabel(member.role),
       member.role,
       assignedCarts,
@@ -74,6 +77,35 @@ function MemberBadge({ status }: { status: Member["status"] }) {
     <Badge active={status === "ACTIVE"} pending={status === "INVITED"}>
       {labels[status]}
     </Badge>
+  );
+}
+
+function MemberAvatarBadge({
+  member,
+  tone = "gold",
+}: {
+  member: TeamMember;
+  tone?: "gold" | "yellow";
+}) {
+  const src = member.avatarUrl?.trim() ?? "";
+  if (src) {
+    return (
+      <span className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted">
+        <img
+          src={src}
+          alt={member.fullName}
+          className="h-full w-full object-cover"
+          onError={(e) => {
+            e.currentTarget.style.display = "none";
+          }}
+        />
+      </span>
+    );
+  }
+  return (
+    <span className={`cw-circle ${tone === "yellow" ? "cw-yellow" : "ws-gold"} shrink-0`}>
+      {initials(member.fullName)}
+    </span>
   );
 }
 
@@ -121,7 +153,7 @@ function Profile({
           back={back}
         />
         <div className="ws-person ws-tint">
-          <span className="cw-circle ws-gold">{initials(person.fullName)}</span>
+          <MemberAvatarBadge member={person} tone="gold" />
           <div>
             <h2>{person.fullName}</h2>
             <small>{person.email}</small>
@@ -132,6 +164,9 @@ function Profile({
           <Info name={t("Phone", "Telefone", "Teléfono")}>{person.phone.trim()}</Info>
         )}
         {person.cpf?.trim() && <Info name={t("CPF", "CPF", "CPF")}>{person.cpf.trim()}</Info>}
+        {person.pixKey?.trim() && (
+          <Info name={t("PIX key", "Chave PIX", "Clave PIX")}>{person.pixKey.trim()}</Info>
+        )}
         <Info name={t("Role", "Perfil", "Perfil")}>{roleLabel(person.role)}</Info>
         <Info name={t("Cart access", "Carrinhos vinculados", "Carritos vinculados")}>
           {assignment(person, data.carts)}
@@ -175,14 +210,14 @@ function Profile({
           </small>
         )}
         <footer className="ws-actions">
-          <button className="cw-button" onClick={back}>
+          <button className="cw-button cursor-pointer" onClick={back}>
             <ArrowLeft size={19} />
             {t("Back to team", "Voltar à equipe", "Volver al equipo")}
           </button>
           {!own && (
             <button
               disabled={api.busy}
-              className="cw-button cw-primary"
+              className="cw-button cw-primary cursor-pointer disabled:cursor-not-allowed"
               onClick={() => go({ section: "team", view: "edit", id: person.id })}
             >
               <Pencil size={18} />
@@ -226,7 +261,11 @@ function Profile({
                 "Verifica la identidad de la persona antes de generar el código. El nuevo código sustituye al anterior.",
               )}
             </p>
-            <button className="cw-button ws-bottom" disabled={api.busy} onClick={issue}>
+            <button
+              className="cw-button ws-bottom cursor-pointer disabled:cursor-not-allowed"
+              disabled={api.busy}
+              onClick={issue}
+            >
               <KeyRound size={20} />
               {person.status === "INVITED"
                 ? t(
@@ -254,7 +293,7 @@ export function Team(props: Controls) {
   const [issued, setIssued] = useState<IssueResult>();
   const [search, setSearch] = useState("");
   const [selectedMemberId, setSelectedMemberId] = useState<string | undefined>(undefined);
-  const lock = useRef(false);
+  const lock = useRef<string | null>(null);
   const current = useRef<typeof page | null>(page);
   useEffect(() => {
     current.current = page;
@@ -283,10 +322,10 @@ export function Team(props: Controls) {
       current.current !== page ||
       member.userId === session.userId ||
       member.status === "SUSPENDED" ||
-      lock.current
+      lock.current === member.id
     )
       return;
-    lock.current = true;
+    lock.current = member.id;
     let result: IssueResult;
     try {
       const code = await api.issueCode(
@@ -297,7 +336,7 @@ export function Team(props: Controls) {
     } catch (e) {
       result = { member, error: mensagemDeErro(e) };
     } finally {
-      lock.current = false;
+      if (lock.current === member.id) lock.current = null;
     }
     if (current.current === page) {
       setIssued(result);
@@ -307,7 +346,7 @@ export function Team(props: Controls) {
   if (page.view === "new" || (page.view === "edit" && person?.userId !== session.userId)) {
     return (
       <MemberForm
-        key={page.id}
+        key={`${page.view}-${page.id ?? "new"}`}
         person={page.view === "new" ? undefined : person}
         invite={issue}
         api={api}
@@ -391,7 +430,7 @@ export function Team(props: Controls) {
               type="button"
               onClick={() => setSearch("")}
               aria-label={t("Clear search", "Limpar busca", "Limpiar búsqueda")}
-              className="absolute right-3 text-muted-foreground hover:text-foreground"
+              className="absolute right-3 cursor-pointer text-muted-foreground hover:text-foreground"
             >
               <X size={16} />
             </button>
@@ -459,7 +498,7 @@ export function Team(props: Controls) {
                 type="button"
                 onClick={() => open(m)}
                 aria-label={t(`Open ${m.fullName}`, `Abrir ${m.fullName}`, `Abrir ${m.fullName}`)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted/70 hover:text-foreground"
+                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted/70 hover:text-foreground"
               >
                 <ChevronRight size={18} />
               </button>
@@ -469,7 +508,7 @@ export function Team(props: Controls) {
         {listPerson && (
           <aside className="cw-card ws-panel ws-preview">
             <div className="ws-person">
-              <span className="cw-circle ws-gold">{initials(listPerson.fullName)}</span>
+              <MemberAvatarBadge member={listPerson} tone="gold" />
               <div>
                 <h2>{listPerson.fullName}</h2>
                 <small>{roleLabel(listPerson.role)}</small>
@@ -481,7 +520,10 @@ export function Team(props: Controls) {
             </div>
             <hr />
             <Permissions role={listPerson.role} />
-            <button className="cw-button cw-primary ws-bottom" onClick={() => open(listPerson)}>
+            <button
+              className="cw-button cw-primary ws-bottom cursor-pointer"
+              onClick={() => open(listPerson)}
+            >
               <UserRound size={19} />
               {t("View access", "Ver acesso", "Ver acceso")}
             </button>

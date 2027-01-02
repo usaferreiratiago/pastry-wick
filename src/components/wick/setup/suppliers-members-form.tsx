@@ -57,6 +57,14 @@ type CnpjLookupState =
   | { status: "not_found" }
   | { status: "error" };
 
+type CnpjRecordPayload = {
+  legalName?: string;
+  nome_fantasia?: string;
+  razao_social?: string;
+  situation?: string;
+  descricao_situacao_cadastral?: string;
+};
+
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
 function supplierRoleLabel(role: SupplierContactRole): string {
@@ -125,28 +133,81 @@ function isValidCnpjAlnum(value: string): boolean {
   return d2 === charToCnpjValue(chars[13]!);
 }
 
+function getAuthHeaders(): HeadersInit {
+  const token =
+    typeof window !== "undefined" ? window.localStorage.getItem("wick.access_token") : null;
+  return {
+    Accept: "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
 async function checkCnpjExists(cnpjCode: string, signal: AbortSignal): Promise<CnpjLookupState> {
   try {
-    const response = await fetch(
-      `https://brasilapi.com.br/api/cnpj/v1/${encodeURIComponent(cnpjCode)}`,
-      { signal },
-    );
-    if (response.status === 404) return { status: "not_found" };
-    if (!response.ok) return { status: "error" };
-    const payload = (await response.json()) as {
-      razao_social?: string;
-      nome_fantasia?: string;
-      descricao_situacao_cadastral?: string;
-    };
+    const internal = await fetch(`/api/v1/cnpj/${encodeURIComponent(cnpjCode)}`, {
+      method: "GET",
+      credentials: "include",
+      headers: getAuthHeaders(),
+      signal,
+    });
+
+    if (internal.status === 404) {
+      const publicRes = await fetch(
+        `https://brasilapi.com.br/api/cnpj/v1/${encodeURIComponent(cnpjCode)}`,
+        { signal },
+      );
+      if (publicRes.status === 404) return { status: "not_found" };
+      if (!publicRes.ok) return { status: "error" };
+      const payload = (await publicRes.json()) as CnpjRecordPayload;
+      return {
+        status: "found",
+        legalName: payload.nome_fantasia?.trim() || payload.razao_social?.trim() || cnpjCode,
+        situation: payload.descricao_situacao_cadastral?.trim() || "OK",
+      };
+    }
+
+    if (!internal.ok) return { status: "error" };
+    const body = (await internal.json()) as { data?: CnpjRecordPayload } & CnpjRecordPayload;
+    const record: CnpjRecordPayload = body.data ?? body;
     return {
       status: "found",
-      legalName: payload.nome_fantasia?.trim() || payload.razao_social?.trim() || cnpjCode,
-      situation: payload.descricao_situacao_cadastral?.trim() || "OK",
+      legalName:
+        record.legalName?.trim() ||
+        record.nome_fantasia?.trim() ||
+        record.razao_social?.trim() ||
+        cnpjCode,
+      situation: record.situation?.trim() || record.descricao_situacao_cadastral?.trim() || "OK",
     };
   } catch (err) {
     if ((err as { name?: string })?.name === "AbortError") return { status: "idle" };
     return { status: "error" };
   }
+}
+
+async function persistSupplierMemberApi(payload: SupplierMemberInput): Promise<SupplierMember> {
+  const isUpdate = Boolean(payload.id);
+  const url = isUpdate
+    ? `/api/v1/supplier-members/${encodeURIComponent(payload.id!)}`
+    : "/api/v1/supplier-members";
+  const res = await fetch(url, {
+    method: isUpdate ? "PATCH" : "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(body?.message || `HTTP ${res.status}`);
+  }
+  const body = (await res.json()) as { data?: SupplierMember } | SupplierMember;
+  const saved = "data" in body && body.data ? body.data : (body as SupplierMember);
+  if (!saved?.id) {
+    throw new Error("Resposta inválida do servidor ao salvar contato do fornecedor.");
+  }
+  return saved;
 }
 
 function formatPhone(value: string): string {
@@ -407,6 +468,15 @@ export function SuppliersMembersForm({
         setDraft((prev) => ({ ...prev, avatarUrl: reader.result as string }));
       }
     };
+    reader.onerror = () => {
+      setPhotoError(
+        t(
+          "Could not read the selected image.",
+          "Não foi possível ler a imagem selecionada.",
+          "No se pudo leer la imagen seleccionada.",
+        ),
+      );
+    };
     reader.readAsDataURL(file);
   }
 
@@ -464,7 +534,7 @@ export function SuppliersMembersForm({
     }
 
     const payload: SupplierMemberInput = {
-      id: person?.id ?? draft.id,
+      ...((person?.id ?? draft.id) ? { id: person?.id ?? draft.id } : {}),
       supplierId: (draft.supplierId ?? "").trim(),
       fullName: draft.fullName.trim(),
       email: draft.email.trim(),
@@ -487,10 +557,7 @@ export function SuppliersMembersForm({
       ? await saveSupplierMember(payload)
       : extApi.saveSupplierMember
         ? await extApi.saveSupplierMember(payload)
-        : {
-            ...payload,
-            id: payload.id ?? `sup-contact-${Date.now()}`,
-          };
+        : await persistSupplierMemberApi(payload);
 
     if (person) {
       go({ section: "supplier-members", view: "detail", id: saved.id });
@@ -577,7 +644,7 @@ export function SuppliersMembersForm({
                   <button
                     type="button"
                     onClick={clearPhoto}
-                    className="cw-button inline-flex items-center gap-1.5 text-xs text-destructive"
+                    className="cw-button inline-flex cursor-pointer items-center gap-1.5 text-xs text-destructive"
                   >
                     <Trash2 size={15} />
                     {t("Remove photo", "Remover foto", "Quitar foto")}
@@ -666,6 +733,7 @@ export function SuppliersMembersForm({
           <Field
             icon={FileText}
             required={false}
+            pattern=".*"
             label={t("CNPJ (optional)", "CNPJ (opcional)", "CNPJ (opcional)")}
             maxLength={18}
             placeholder="AA.AAA.AAA/AAAA-00"
@@ -733,6 +801,8 @@ export function SuppliersMembersForm({
 
           <Field
             icon={QrCode}
+            required={false}
+            pattern=".*"
             label={t("PIX key", "Chave PIX", "Clave PIX")}
             maxLength={140}
             placeholder={t(

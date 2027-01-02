@@ -26,13 +26,14 @@ export function Banner({
         <h2>{title}</h2>
         <p>{description}</p>
       </div>
-      <button className="cw-button" onClick={add}>
+      <button type="button" className="cw-button cursor-pointer" onClick={add}>
         <Plus size={20} />
         {addLabel(section)}
       </button>
     </div>
   );
 }
+
 export function Success({
   title,
   description,
@@ -58,6 +59,7 @@ export function Success({
     </div>
   );
 }
+
 export function PanelTitle({
   title,
   subtitle,
@@ -73,7 +75,7 @@ export function PanelTitle({
     <header className="ws-title">
       {back && (
         <button
-          className="cw-button"
+          className="cw-button cursor-pointer"
           type="button"
           aria-label={t("Back", "Voltar", "Volver")}
           onClick={back}
@@ -89,6 +91,7 @@ export function PanelTitle({
     </header>
   );
 }
+
 export function Note({
   icon: Icon,
   children,
@@ -108,6 +111,7 @@ export function Note({
     </div>
   );
 }
+
 export function Row({
   visual,
   title,
@@ -129,7 +133,7 @@ export function Row({
     </>
   );
   return onClick ? (
-    <button type="button" className="ws-row" onClick={onClick}>
+    <button type="button" className="ws-row cursor-pointer" onClick={onClick}>
       {content}
       <ChevronRight size={18} />
     </button>
@@ -137,6 +141,7 @@ export function Row({
     <div className="ws-row">{content}</div>
   );
 }
+
 export function Info({ name, children }: { name: string; children: ReactNode }) {
   return (
     <div className="ws-info">
@@ -145,6 +150,7 @@ export function Info({ name, children }: { name: string; children: ReactNode }) 
     </div>
   );
 }
+
 export function Ledger({
   title,
   labels,
@@ -168,8 +174,8 @@ export function Ledger({
       ) : (
         <>
           <div className="ws-table-head" aria-hidden="true">
-            {labels.map((label) => (
-              <span key={label}>{label}</span>
+            {labels.map((label, idx) => (
+              <span key={`${label}-${idx}`}>{label}</span>
             ))}
           </div>
           <div className="ws-rows">{children}</div>
@@ -179,6 +185,7 @@ export function Ledger({
     </section>
   );
 }
+
 export function LedgerRow({
   selected,
   visual,
@@ -197,7 +204,12 @@ export function LedgerRow({
   select: () => void;
 }) {
   return (
-    <button type="button" className="ws-table-row" aria-pressed={selected} onClick={select}>
+    <button
+      type="button"
+      className="ws-table-row cursor-pointer"
+      aria-pressed={selected}
+      onClick={select}
+    >
       <span>
         {visual}
         <span>
@@ -210,6 +222,7 @@ export function LedgerRow({
     </button>
   );
 }
+
 export function Badge({
   active,
   children,
@@ -225,6 +238,7 @@ export function Badge({
     </span>
   );
 }
+
 export function Field({
   label,
   icon: Icon,
@@ -240,6 +254,7 @@ export function Field({
     </label>
   );
 }
+
 export function Toggle({
   label,
   hint,
@@ -252,7 +267,7 @@ export function Toggle({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <label className="ws-toggle">
+    <label className="ws-toggle cursor-pointer">
       <span className="grow">
         <strong>{label}</strong>
         <small>{hint}</small>
@@ -266,6 +281,7 @@ export function Toggle({
     </label>
   );
 }
+
 export function Failure({ message }: { message: string }) {
   const ref = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -277,6 +293,7 @@ export function Failure({ message }: { message: string }) {
     </p>
   ) : null;
 }
+
 export function Editor({
   children,
   save,
@@ -293,6 +310,15 @@ export function Editor({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const lock = useRef(false);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   async function submit() {
     if (busy || lock.current) return;
     lock.current = true;
@@ -301,15 +327,17 @@ export function Editor({
     try {
       await save();
     } catch (reason) {
-      setError(mensagemDeErro(reason));
+      if (mounted.current) setError(mensagemDeErro(reason));
     } finally {
       lock.current = false;
-      setSaving(false);
+      if (mounted.current) setSaving(false);
     }
   }
+
   return (
     <form
       className="cw-card ws-panel ws-editor"
+      aria-busy={busy || saving}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
@@ -318,10 +346,19 @@ export function Editor({
       <fieldset disabled={busy || saving}>{children}</fieldset>
       <Failure message={error} />
       <footer className="ws-actions">
-        <button type="button" disabled={busy || saving} className="cw-button" onClick={cancel}>
+        <button
+          type="button"
+          disabled={busy || saving}
+          className="cw-button cursor-pointer disabled:cursor-not-allowed"
+          onClick={cancel}
+        >
           {t("Cancel", "Cancelar", "Cancelar")}
         </button>
-        <button type="submit" disabled={busy || saving} className="cw-button cw-primary">
+        <button
+          type="submit"
+          disabled={busy || saving}
+          className="cw-button cw-primary cursor-pointer disabled:cursor-not-allowed"
+        >
           <Check size={20} />
           {saving ? t("Saving…", "Salvando…", "Guardando…") : label}
         </button>

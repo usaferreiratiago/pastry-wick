@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { getLocale, t } from "@/lib/i18n";
 import { initials } from "../central/presentation";
 import { ListaCarregando, mensagemDeErro } from "../estados-de-lista";
+import { recordAuditEvent } from "./audit-log";
 import { roleCapabilities, roleLabel, type AccessRole, type Controls } from "./model";
 import { Badge, Banner, Ledger, LedgerRow, PanelTitle, Row } from "./shared";
 
@@ -175,42 +176,31 @@ function triggerFileDownload(content: string, filename: string, mime: string): v
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function emitLocalAudit(
-  record: CriminalRecordCheck,
-  actorName: string,
-  actorRole: AccessRole,
-  isRecheck: boolean,
-): void {
+function isSafeHttpUrl(raw: string | undefined): raw is string {
+  if (!raw) return false;
   try {
-    const storageKey = "wick:audit-events";
-    const current = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
-    const entry = {
-      id: `aud-${Date.now()}`,
-      timestamp: new Date().toISOString(),
-      action: "ACCESS_GRANTED",
-      entity: "system",
-      entityId: record.id,
-      entityLabel: `BNMP / CPF ${record.cpfMasked}`,
-      actorId: actorName,
-      actorName,
-      actorRole,
-      summary: `${isRecheck ? "Reconsulta" : "Consulta"} de antecedentes criminais (${record.personName}) — ${
-        record.hasRecords ? `${record.warrants.length} mandado(s)` : "sem registros"
-      }`,
-    };
-    const next = Array.isArray(current) ? [entry, ...current].slice(0, 500) : [entry];
-    localStorage.setItem(storageKey, JSON.stringify(next));
-    window.dispatchEvent(new Event("wick:audit-updated"));
+    const parsed = new URL(raw, window.location.origin);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
   } catch {
-    // Ignora falhas de storage em ambientes restritos
+    return false;
   }
 }
 
-async function fetchSavedRecords(): Promise<CriminalRecordCheck[]> {
-  const res = await fetch("/api/criminal-records", {
+function getAuthHeaders(): HeadersInit {
+  const token =
+    typeof window !== "undefined" ? window.localStorage.getItem("wick.access_token") : null;
+  return {
+    Accept: "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+async function fetchSavedRecords(signal?: AbortSignal): Promise<CriminalRecordCheck[]> {
+  const res = await fetch("/api/v1/criminal-records", {
     method: "GET",
     credentials: "include",
-    headers: { Accept: "application/json" },
+    headers: getAuthHeaders(),
+    ...(signal ? { signal } : {}),
   });
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
@@ -220,12 +210,12 @@ async function fetchSavedRecords(): Promise<CriminalRecordCheck[]> {
 }
 
 async function requestCpfCheck(payload: CpfCheckPayload): Promise<CriminalRecordCheck> {
-  const res = await fetch("/api/criminal-records/check", {
+  const res = await fetch("/api/v1/criminal-records/check", {
     method: "POST",
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      Accept: "application/json",
+      ...getAuthHeaders(),
     },
     body: JSON.stringify(buildCpfCheckPayload(payload)),
   });
@@ -302,6 +292,10 @@ export function CriminalRecords({
   criticalAfterHours = DEFAULT_CRITICAL_HOURS,
 }: CriminalRecordsProps) {
   const actorRole: AccessRole = (session as unknown as { role?: AccessRole }).role ?? "operator";
+  const actorId: string =
+    (session as unknown as { id?: string; userId?: string }).id ??
+    (session as unknown as { id?: string; userId?: string }).userId ??
+    session.nome;
   const caps = roleCapabilities(actorRole);
   const canAccess = actorRole === "administrator" || actorRole === "manager" || Boolean(caps.audit);
 
@@ -323,24 +317,27 @@ export function CriminalRecords({
     return () => window.clearInterval(timer);
   }, []);
 
-  const loadRecords = useCallback(async () => {
-    if (!canAccess) return;
-    setLoading(true);
-    setError("");
-    try {
-      if (onRefresh) {
-        const result = await onRefresh();
-        if (Array.isArray(result)) setRecords(result);
-      } else if (!externalRecords) {
-        const rows = await fetchSavedRecords();
-        setRecords(rows);
+  const loadRecords = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!canAccess) return;
+      setLoading(true);
+      setError("");
+      try {
+        if (onRefresh) {
+          const result = await onRefresh();
+          if (!signal?.aborted && Array.isArray(result)) setRecords(result);
+        } else if (!externalRecords) {
+          const rows = await fetchSavedRecords(signal);
+          if (!signal?.aborted) setRecords(rows);
+        }
+      } catch (err) {
+        if (!signal?.aborted) setError(mensagemDeErro(err));
+      } finally {
+        if (!signal?.aborted) setLoading(false);
       }
-    } catch (err) {
-      setError(mensagemDeErro(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [canAccess, externalRecords, onRefresh]);
+    },
+    [canAccess, externalRecords, onRefresh],
+  );
 
   useEffect(() => {
     if (externalRecords) {
@@ -348,7 +345,9 @@ export function CriminalRecords({
       setLoading(false);
       return;
     }
-    void loadRecords();
+    const controller = new AbortController();
+    void loadRecords(controller.signal);
+    return () => controller.abort();
   }, [externalRecords, loadRecords]);
 
   const staleCount = useMemo(
@@ -412,7 +411,19 @@ export function CriminalRecords({
         });
         setSelectedId(saved.id);
         setNowMs(Date.now());
-        emitLocalAudit(saved, session.nome, actorRole, options.isRecheck);
+
+        recordAuditEvent({
+          action: "ACCESS_GRANTED",
+          entity: "system",
+          entityId: saved.id,
+          entityLabel: `BNMP / CPF ${saved.cpfMasked}`,
+          actorId,
+          actorName: session.nome,
+          actorRole,
+          summary: `${options.isRecheck ? "Reconsulta" : "Consulta"} de antecedentes criminais (${saved.personName}) — ${
+            saved.hasRecords ? `${saved.warrants.length} mandado(s)` : "sem registros"
+          }`,
+        });
 
         if (!options.isRecheck) {
           setCpfInput("");
@@ -440,7 +451,7 @@ export function CriminalRecords({
         setRecheckingId(null);
       }
     },
-    [actorRole, onCheckCpf, session.nome],
+    [actorId, actorRole, onCheckCpf, session.nome],
   );
 
   const handleCheck = useCallback(
@@ -465,7 +476,7 @@ export function CriminalRecords({
   );
 
   const downloadWarrant = useCallback((rec: CriminalRecordCheck, warrant: BnmpWarrant) => {
-    if (warrant.documentoUrl) {
+    if (isSafeHttpUrl(warrant.documentoUrl)) {
       window.open(warrant.documentoUrl, "_blank", "noopener,noreferrer");
       return;
     }
@@ -596,7 +607,7 @@ export function CriminalRecords({
         </div>
         <button
           type="button"
-          className="cw-button mt-4"
+          className="cw-button cursor-pointer mt-4"
           onClick={() => go({ section: "overview" })}
         >
           {t("Back to setup", "Voltar para configuração", "Volver a configuración")}
@@ -652,7 +663,7 @@ export function CriminalRecords({
         </div>
         <button
           type="button"
-          className="cw-button text-xs"
+          className="cw-button cursor-pointer text-xs"
           aria-pressed={onlyStale}
           onClick={() => setOnlyStale((v) => !v)}
         >
@@ -722,7 +733,7 @@ export function CriminalRecords({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              className="cw-button text-xs"
+              className="cw-button cursor-pointer text-xs disabled:cursor-not-allowed"
               disabled={loading || checking || Boolean(recheckingId)}
               onClick={() => void loadRecords()}
             >
@@ -731,7 +742,7 @@ export function CriminalRecords({
             </button>
             <button
               type="submit"
-              className="cw-button cw-primary text-xs"
+              className="cw-button cw-primary cursor-pointer text-xs disabled:cursor-not-allowed"
               disabled={checking || Boolean(recheckingId)}
             >
               <FileSearch size={16} />
@@ -771,7 +782,7 @@ export function CriminalRecords({
               type="button"
               onClick={() => setSearch("")}
               aria-label={t("Clear search", "Limpar busca", "Limpiar búsqueda")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              className="absolute right-2.5 top-1/2 cursor-pointer -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
               <X size={16} />
             </button>
@@ -780,7 +791,7 @@ export function CriminalRecords({
         {(search || onlyStale) && (
           <button
             type="button"
-            className="cw-button text-xs"
+            className="cw-button cursor-pointer text-xs"
             onClick={() => {
               setSearch("");
               setOnlyStale(false);
@@ -875,7 +886,7 @@ export function CriminalRecords({
                   />
                   <button
                     type="button"
-                    className="cw-button text-xs"
+                    className="cw-button cursor-pointer text-xs disabled:cursor-not-allowed"
                     disabled={recheckingId === selected.id || checking}
                     onClick={() =>
                       void executeCheck(
@@ -966,7 +977,7 @@ export function CriminalRecords({
                                   onClick={() => downloadWarrant(selected, w)}
                                   aria-label={`Baixar mandado ${w.numero}`}
                                   title="Baixar"
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border hover:bg-muted"
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border hover:bg-muted"
                                 >
                                   <Download size={15} />
                                 </button>

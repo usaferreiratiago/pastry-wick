@@ -27,12 +27,19 @@ export function CodeReceipt({
   const start = activation
     ? t("First sign-in", "Primeiro acesso", "Primer acceso")
     : t("Forgot password", "Esqueci a senha", "Olvidé mi contraseña");
-  const [now, setNow] = useState(Date.now);
+
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  const expired = !!code && now >= Date.parse(code.expiresAt);
+    if (!code) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [code]);
+
+  const expiresAtMs = code ? Date.parse(code.expiresAt) : Number.NaN;
+  const hasValidExpiry = Number.isFinite(expiresAtMs);
+  const expired = Boolean(code) && hasValidExpiry && now >= expiresAtMs;
+  const showCode = Boolean(code) && !expired;
+
   const instructions = [
     [t("Open Wick", "Abrir a Wick", "Abrir Wick"), start],
     [
@@ -52,9 +59,10 @@ export function CodeReceipt({
       ),
     ],
   ];
+
   return (
     <>
-      {code && !expired && (
+      {showCode && code && (
         <Success
           title={
             activation
@@ -97,7 +105,7 @@ export function CodeReceipt({
           <Info name={t("Account email", "E-mail de acesso", "Correo de acceso")}>
             {member.email}
           </Info>
-          {code && !expired ? (
+          {showCode && code ? (
             <div className="ws-code">
               <h3>
                 {activation
@@ -106,7 +114,7 @@ export function CodeReceipt({
               </h3>
               <div aria-hidden="true">
                 {code.code.split("").map((digit, index) => (
-                  <span key={index}>{digit}</span>
+                  <span key={`${index}-${digit}`}>{digit}</span>
                 ))}
               </div>
               <span className="sr-only">{code.code}</span>
@@ -126,18 +134,25 @@ export function CodeReceipt({
                   )}
                 </p>
               )}
-              <p role="alert" className="cw-error">
-                {expired
-                  ? t("This code expired.", "O código expirou.", "El código caducó.")
-                  : error}
-              </p>
-              <button className="cw-button cw-primary" disabled={busy} onClick={retry}>
+              {(expired || error) && (
+                <p role="alert" className="cw-error">
+                  {expired
+                    ? t("This code expired.", "O código expirou.", "El código caducó.")
+                    : error}
+                </p>
+              )}
+              <button
+                type="button"
+                className="cw-button cw-primary cursor-pointer disabled:cursor-not-allowed"
+                disabled={busy}
+                onClick={retry}
+              >
                 <KeyRound size={20} />
                 {t("Generate a new code", "Gerar novo código", "Generar otro código")}
               </button>
             </>
           )}
-          {code && !expired && (
+          {showCode && (
             <Row
               visual={<LockKeyhole size={18} />}
               title={
@@ -152,11 +167,16 @@ export function CodeReceipt({
             />
           )}
           <footer className="ws-actions">
-            <button className="cw-button" onClick={back} disabled={busy}>
+            <button
+              type="button"
+              className="cw-button cursor-pointer disabled:cursor-not-allowed"
+              onClick={back}
+              disabled={busy}
+            >
               <ArrowLeft size={19} />
               {t("Back to team", "Voltar à equipe", "Volver al equipo")}
             </button>
-            {usandoExemploLocal && activation && code && !expired && (
+            {usandoExemploLocal && activation && showCode && (
               <Link to="/app" search={{ access: "activation" }} className="cw-button cw-primary">
                 {t("Try first sign-in", "Testar primeiro acesso", "Probar primer acceso")}
               </Link>

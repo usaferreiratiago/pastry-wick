@@ -508,7 +508,11 @@ function CartSaved({ cart, session, go }: { cart: Cart } & Pick<Controls, "sessi
           <Info name={labelName()}>{cart.name}</Info>
           {cart.reference && <Info name={labelReference()}>{cart.reference}</Info>}
           <footer className="ws-actions">
-            <button className="cw-button" onClick={() => go({ section: "carts", id: cart.id })}>
+            <button
+              type="button"
+              className="cw-button cursor-pointer"
+              onClick={() => go({ section: "carts", id: cart.id })}
+            >
               <ArrowLeft size={20} />
               {listLabel()}
             </button>
@@ -547,7 +551,8 @@ function CartSaved({ cart, session, go }: { cart: Cart } & Pick<Controls, "sessi
             copy={t("One code per person.", "Um código por pessoa.", "Un código por persona.")}
           />
           <button
-            className="cw-button cw-primary ws-bottom"
+            type="button"
+            className="cw-button cw-primary ws-bottom cursor-pointer"
             onClick={() => go({ section: "team", view: "new", cartId: cart.id })}
           >
             <UserPlus size={19} />
@@ -573,7 +578,11 @@ function Latest({
         {order && <StatusBadge status={order.status} />}
       </div>
       {order ? (
-        <button className="ws-tint ws-order" onClick={() => openOrder(order)}>
+        <button
+          type="button"
+          className="ws-tint ws-order cursor-pointer"
+          onClick={() => openOrder(order)}
+        >
           <img src={supplyImage(order.itens[0]?.nome ?? "")} alt="" width="64" />
           <span className="grow">
             <strong>{summary(order)}</strong>
@@ -747,12 +756,13 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
             </div>
           )}
           <footer className="ws-actions">
-            <button className="cw-button" onClick={back}>
+            <button type="button" className="cw-button cursor-pointer" onClick={back}>
               <ArrowLeft size={18} />
               {listLabel()}
             </button>
             <button
-              className="cw-button cw-primary"
+              type="button"
+              className="cw-button cw-primary cursor-pointer"
               onClick={() => go({ section: "carts", view: "edit", id: activeCart.id })}
             >
               <Pencil size={18} />
@@ -775,7 +785,11 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
                 <Info name={t("Priority", "Prioridade", "Prioridad")}>
                   {order.prioridade === "urgente" ? t("Urgent", "Urgente", "Urgente") : "Normal"}
                 </Info>
-                <button className="cw-button cw-primary mt-8" onClick={() => openOrder(order)}>
+                <button
+                  type="button"
+                  className="cw-button cw-primary mt-8 cursor-pointer"
+                  onClick={() => openOrder(order)}
+                >
                   <Inbox size={20} />
                   {t("Open order", "Abrir pedido", "Abrir pedido")}
                 </button>
@@ -814,7 +828,7 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
               type="button"
               onClick={() => setSearch("")}
               aria-label={t("Clear search", "Limpar busca", "Limpiar búsqueda")}
-              className="absolute right-3 text-muted-foreground hover:text-foreground"
+              className="absolute right-3 cursor-pointer text-muted-foreground hover:text-foreground"
             >
               <X size={16} />
             </button>
@@ -833,7 +847,7 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
             type="button"
             aria-pressed={activeStateFilter === "ALL"}
             onClick={() => setSelectedState("ALL")}
-            className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
               activeStateFilter === "ALL"
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-border bg-background text-foreground hover:bg-muted/60"
@@ -850,7 +864,7 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
                 type="button"
                 aria-pressed={selected}
                 onClick={() => setSelectedState(code)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
                   selected
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border bg-background text-foreground hover:bg-muted/60"
@@ -862,13 +876,6 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
           })}
         </div>
       </div>
-      <style>{`
-        .cart-row-no-chevron .cw-chevron,
-        .cart-row-no-chevron [data-chevron],
-        .cart-row-no-chevron svg.lucide-chevron-right:first-of-type {
-          display: none;
-        }
-      `}</style>
       <div className="ws-columns">
         <Ledger
           title={
@@ -912,17 +919,10 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
                   const isSelected = c.id === listCart?.id;
                   return (
                     <div key={c.id} className="flex items-center gap-1">
-                      <div
-                        role="button"
-                        tabIndex={0}
+                      <button
+                        type="button"
                         onClick={() => setSelectedCartId(c.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            setSelectedCartId(c.id);
-                          }
-                        }}
-                        className="cart-row-no-chevron min-w-0 flex-1 cursor-pointer"
+                        className="cw-hide-chevron min-w-0 flex-1 cursor-pointer text-left"
                       >
                         <LedgerRow
                           selected={isSelected}
@@ -952,7 +952,7 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
                             )
                           }
                         />
-                      </div>
+                      </button>
                       <button
                         type="button"
                         onClick={() => go({ section: "carts", id: c.id, view: "detail" })}
@@ -961,7 +961,7 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
                           `Abrir ${cartTitle(c)}`,
                           `Abrir ${cartTitle(c)}`,
                         )}
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted/70 hover:text-foreground"
+                        className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted/70 hover:text-foreground"
                       >
                         <ChevronRight size={18} />
                       </button>
@@ -1001,7 +1001,8 @@ export function Carts({ data, session, orders, page, go, api, openOrder }: Contr
             <hr />
             <Latest order={order} openOrder={openOrder} />
             <button
-              className="cw-button cw-primary ws-bottom"
+              type="button"
+              className="cw-button cw-primary ws-bottom cursor-pointer"
               onClick={() => go({ section: "carts", view: "detail", id: activeCart.id })}
             >
               <Store size={20} />

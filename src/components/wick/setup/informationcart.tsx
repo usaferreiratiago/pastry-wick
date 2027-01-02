@@ -53,9 +53,9 @@ export interface CompetentAgency {
 
 export interface CartRegulationRecord {
   id: string;
-  regionKey: string; // Ex.: "sao-paulo|sp"
+  regionKey: string;
   city: string;
-  state: string; // UF (ex.: "SP")
+  state: string;
   sampleAddress: string;
   source: "database-cache" | "mcp-ai";
   mcpServer?: string;
@@ -114,7 +114,7 @@ function resolveActiveLocale(): SupportedLocale {
 
 function readLocalCache(): CartRegulationRecord[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed) ? (parsed as CartRegulationRecord[]) : [];
@@ -125,9 +125,9 @@ function readLocalCache(): CartRegulationRecord[] {
 
 function writeLocalCache(records: CartRegulationRecord[]): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(records.slice(0, 500)));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(records.slice(0, 500)));
   } catch {
-    // Ignora falhas de quota/privacidade do navegador
+    // Ignora falhas de quota/privacidade.
   }
 }
 
@@ -149,6 +149,15 @@ function formatDateTime(iso: string): string {
   });
 }
 
+function getAuthHeaders(): HeadersInit {
+  const token =
+    typeof window !== "undefined" ? window.localStorage.getItem("wick.access_token") : null;
+  return {
+    Accept: "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
 async function fetchRegulationsFromDb(
   city?: string,
   state?: string,
@@ -157,27 +166,25 @@ async function fetchRegulationsFromDb(
   if (city?.trim()) params.set("city", city.trim());
   if (state?.trim()) params.set("state", state.trim().toUpperCase());
   const qs = params.toString();
-  const url = qs ? `/api/cart-regulations?${qs}` : "/api/cart-regulations";
+  const url = qs ? `/api/v1/cart-regulations?${qs}` : "/api/v1/cart-regulations";
 
   const res = await fetch(url, {
     method: "GET",
     credentials: "include",
-    headers: { Accept: "application/json" },
+    headers: getAuthHeaders(),
   });
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status}`);
-  }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const body = (await res.json()) as { data?: CartRegulationRecord[] } | CartRegulationRecord[];
   return Array.isArray(body) ? body : (body.data ?? []);
 }
 
 async function callMcpRegulationEndpoint(req: McpGenerateRequest): Promise<CartRegulationRecord> {
-  const res = await fetch("/api/cart-regulations/mcp-generate", {
+  const res = await fetch("/api/v1/cart-regulations/mcp-generate", {
     method: "POST",
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      Accept: "application/json",
+      ...getAuthHeaders(),
     },
     body: JSON.stringify(req),
   });
@@ -190,105 +197,18 @@ async function callMcpRegulationEndpoint(req: McpGenerateRequest): Promise<CartR
 }
 
 async function persistRegulationToDb(record: CartRegulationRecord): Promise<CartRegulationRecord> {
-  const res = await fetch("/api/cart-regulations", {
+  const res = await fetch("/api/v1/cart-regulations", {
     method: "POST",
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      Accept: "application/json",
+      ...getAuthHeaders(),
     },
     body: JSON.stringify(record),
   });
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status}`);
-  }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const body = (await res.json()) as { data?: CartRegulationRecord } | CartRegulationRecord;
   return "data" in body && body.data ? body.data : (body as CartRegulationRecord);
-}
-
-function buildFallbackMcpRegulation(req: McpGenerateRequest): CartRegulationRecord {
-  const now = new Date().toISOString();
-  const cityLabel = req.city.trim();
-  const stateLabel = req.state.trim().toUpperCase();
-
-  return {
-    id: `reg-${req.regionKey.replace(/[^a-z0-9]/g, "-")}`,
-    regionKey: req.regionKey,
-    city: cityLabel,
-    state: stateLabel,
-    sampleAddress: req.address.trim(),
-    source: "mcp-ai",
-    mcpServer: req.mcpServerUrl,
-    generatedAt: now,
-    updatedAt: now,
-    hitCount: 1,
-    agencies: [
-      {
-        id: `ag-pref-${req.regionKey}`,
-        name: `Prefeitura de ${cityLabel} — Secretaria de Serviços / Fiscalização`,
-        role: "Licenciamento de ambulante / carrinho em via pública",
-        address: `Centro Cívico / Sede Administrativa — ${cityLabel} - ${stateLabel}`,
-        phone: "156",
-      },
-      {
-        id: `ag-visa-${req.regionKey}`,
-        name: `Vigilância Sanitária Municipal (${stateLabel})`,
-        role: "Alvará sanitário e manipulação de alimentos",
-        address: `Unidade de Vigilância Sanitária — ${cityLabel} - ${stateLabel}`,
-        phone: "Consultar ouvidoria municipal (156)",
-      },
-    ],
-    translations: {
-      pt: {
-        summary: `Regularização de carrinho para ${cityLabel}/${stateLabel} (base: ${req.address.trim()}). Reutilizável para novos carrinhos da mesma cidade e estado sem nova chamada à IA.`,
-        steps: [
-          "Confirmar zoneamento e permissão de uso de solo/calçada para o endereço informado.",
-          "Solicitar TPU / Licença de Funcionamento de Ambulante na Prefeitura.",
-          "Obter licença/cadastro da Vigilância Sanitária Municipal para manipulação de alimentos.",
-          "Manter comprovantes, extintor/segurança e identificação visível no carrinho.",
-        ],
-        requirements: [
-          "Documento de identidade e CPF/CNPJ do responsável",
-          "Comprovante de residência e croqui/endereço do ponto",
-          "Boas práticas sanitárias e acondicionamento térmico",
-        ],
-        disclaimer:
-          "Orientação gerada via MCP/IA e salva no banco regional; valide exigências locais vigentes antes da operação.",
-      },
-      en: {
-        summary: `Street cart compliance guide for ${cityLabel}/${stateLabel} (reference: ${req.address.trim()}). Cached by city and state for future carts without AI calls.`,
-        steps: [
-          "Verify zoning and sidewalk/street occupancy rules for the target address.",
-          "Request the municipal street vendor permit (TPU/license) at City Hall.",
-          "Obtain municipal Health Surveillance (Vigilância Sanitária) food-handling clearance.",
-          "Keep permits, safety gear, and cart ID visible during operation.",
-        ],
-        requirements: [
-          "Operator ID and tax registration (CPF/CNPJ)",
-          "Proof of address and cart location details",
-          "Food safety and thermal storage compliance",
-        ],
-        disclaimer:
-          "Generated via MCP/AI and stored in the regional database; confirm current local rules before launch.",
-      },
-      es: {
-        summary: `Guía de regularización para carrito en ${cityLabel}/${stateLabel} (referencia: ${req.address.trim()}). Guardada por ciudad y estado para reutilización sin IA.`,
-        steps: [
-          "Verificar zonificación y uso de vía pública para la dirección indicada.",
-          "Solicitar el permiso municipal de venta ambulante en el ayuntamiento.",
-          "Obtener la habilitación de Vigilancia Sanitaria para manipulación de alimentos.",
-          "Mantener permisos, seguridad e identificación visibles en el carrito.",
-        ],
-        requirements: [
-          "Identificación y registro fiscal (CPF/CNPJ)",
-          "Comprobante de domicilio y punto de operación",
-          "Cumplimiento sanitario y conservación térmica",
-        ],
-        disclaimer:
-          "Generado vía MCP/IA y guardado en la base regional; verifica normativas vigentes antes de operar.",
-      },
-    },
-  };
 }
 
 export function InformationCart({
@@ -359,9 +279,7 @@ export function InformationCart({
       } catch (err) {
         setOfflineMode(true);
         const cached = readLocalCache();
-        if (cached.length) {
-          setRecords((prev) => (prev.length ? prev : cached));
-        }
+        if (cached.length) setRecords((prev) => (prev.length ? prev : cached));
         setError(mensagemDeErro(err));
       } finally {
         setLoading(false);
@@ -382,16 +300,7 @@ export function InformationCart({
 
   const resolveForCart = useCallback(
     async (input: { address: string; city: string; state: string; forceAi?: boolean }) => {
-      if (!canManageCompliance) {
-        setError(
-          t(
-            "Only Manager and Administrator can access cart compliance.",
-            "Somente Manager e Administrator podem acessar a regularização.",
-            "Solo Manager y Administrator pueden acceder.",
-          ),
-        );
-        return;
-      }
+      if (!canManageCompliance) return;
 
       const cleanCity = input.city.trim();
       const cleanState = input.state.trim().toUpperCase();
@@ -425,13 +334,6 @@ export function InformationCart({
           return next;
         });
         onRegionResolved?.(incremented, true);
-        toast.info(
-          t(
-            `Reused saved compliance for ${cleanCity}/${cleanState} (no AI call).`,
-            `Reaproveitado cadastro do banco para ${cleanCity}/${cleanState} (sem IA/internet).`,
-            `Reutilizado registro de BD para ${cleanCity}/${cleanState} (sin IA).`,
-          ),
-        );
         return;
       }
 
@@ -448,19 +350,11 @@ export function InformationCart({
       };
 
       try {
-        let generated: CartRegulationRecord;
-        if (onGenerateViaMcp) {
-          generated = await onGenerateViaMcp(req);
-        } else {
-          try {
-            generated = await callMcpRegulationEndpoint(req);
-            setOfflineMode(false);
-          } catch {
-            setOfflineMode(true);
-            generated = buildFallbackMcpRegulation(req);
-          }
-        }
+        const generated = onGenerateViaMcp
+          ? await onGenerateViaMcp(req)
+          : await callMcpRegulationEndpoint(req);
 
+        setOfflineMode(false);
         const persisted = onSaveRegulation
           ? await onSaveRegulation(generated)
           : await persistRegulationToDb(generated).catch(() => generated);
@@ -490,6 +384,7 @@ export function InformationCart({
           ),
         );
       } catch (err) {
+        setOfflineMode(true);
         setError(mensagemDeErro(err));
       } finally {
         setResolving(false);
@@ -507,18 +402,6 @@ export function InformationCart({
       records,
     ],
   );
-
-  useEffect(() => {
-    if (!canManageCompliance) return;
-    if (!cart?.city || !cart?.state) return;
-    const key = buildRegionKey(cart.city, cart.state);
-    if (records.some((r) => r.regionKey === key)) return;
-    void resolveForCart({
-      address: cart.address,
-      city: cart.city,
-      state: cart.state,
-    });
-  }, [canManageCompliance, cart, records, resolveForCart]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -722,7 +605,7 @@ export function InformationCart({
           <input
             type="search"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => setSearch(e.currentTarget.value)}
             placeholder={t(
               "Filter cached cities, states or agencies",
               "Filtrar cidades, estados ou órgãos salvos",

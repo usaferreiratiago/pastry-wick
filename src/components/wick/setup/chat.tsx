@@ -135,6 +135,99 @@ function writeLocal<T>(key: string, value: T): void {
   }
 }
 
+function getAuthHeaders(): HeadersInit {
+  const token =
+    typeof window !== "undefined" ? window.localStorage.getItem("wick.access_token") : null;
+  return {
+    Accept: "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+async function fetchConversationsApi(signal?: AbortSignal): Promise<ChatConversation[]> {
+  const res = await fetch("/api/v1/chat/conversations", {
+    method: "GET",
+    credentials: "include",
+    headers: getAuthHeaders(),
+    ...(signal ? { signal } : {}),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const body = (await res.json()) as { data?: ChatConversation[] } | ChatConversation[];
+  return Array.isArray(body) ? body : (body.data ?? []);
+}
+
+async function saveConversationApi(conversation: ChatConversation): Promise<ChatConversation> {
+  const res = await fetch("/api/v1/chat/conversations", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    body: JSON.stringify(conversation),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const body = (await res.json()) as { data?: ChatConversation } | ChatConversation;
+  return "data" in body && body.data ? body.data : (body as ChatConversation);
+}
+
+async function fetchMessagesApi(
+  conversationId: string,
+  signal?: AbortSignal,
+): Promise<ChatMessage[]> {
+  const res = await fetch(
+    `/api/v1/chat/conversations/${encodeURIComponent(conversationId)}/messages`,
+    {
+      method: "GET",
+      credentials: "include",
+      headers: getAuthHeaders(),
+      ...(signal ? { signal } : {}),
+    },
+  );
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const body = (await res.json()) as { data?: ChatMessage[] } | ChatMessage[];
+  return Array.isArray(body) ? body : (body.data ?? []);
+}
+
+async function sendMessageApi(message: ChatMessage): Promise<ChatMessage> {
+  const res = await fetch(
+    `/api/v1/chat/conversations/${encodeURIComponent(message.conversationId)}/messages`,
+    {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      body: JSON.stringify(message),
+    },
+  );
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const body = (await res.json()) as { data?: ChatMessage } | ChatMessage;
+  return "data" in body && body.data ? body.data : (body as ChatMessage);
+}
+
+async function markAsReadApi(
+  conversationId: string,
+  readerId: string,
+  messageIds: string[],
+): Promise<void> {
+  const res = await fetch(`/api/v1/chat/conversations/${encodeURIComponent(conversationId)}/read`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+    body: JSON.stringify({ readerId, messageIds }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+}
+
+async function deleteHistoryApi(conversationId: string, actorId: string): Promise<void> {
+  const res = await fetch(
+    `/api/v1/chat/conversations/${encodeURIComponent(conversationId)}/messages`,
+    {
+      method: "DELETE",
+      credentials: "include",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      body: JSON.stringify({ actorId }),
+    },
+  );
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+}
+
 function ChatAvatar({
   name,
   avatarUrl,
@@ -177,74 +270,6 @@ function ChatAvatar({
   );
 }
 
-function seedParticipants(): ChatParticipant[] {
-  return [
-    { id: "op-1", name: "Lucas Alves", role: "operator", state: "SP" },
-    { id: "op-2", name: "Mariana Souza", role: "administrator", state: "MG" },
-    { id: "mgr-1", name: "Renata Lima", role: "manager", state: "SP" },
-    { id: "sup-1", name: "Carlos Mendes (Fornecedor SP)", role: "supplier", state: "SP" },
-    { id: "sup-2", name: "Ana Ribeiro (Fornecedor MG)", role: "supplier", state: "MG" },
-  ];
-}
-
-function seedConversations(currentUserId: string): ChatConversation[] {
-  const now = new Date().toISOString();
-  return [
-    {
-      id: "grp-sp-sup",
-      type: "group",
-      title: "Grupo SP · Fornecedores São Paulo",
-      groupKind: "suppliers",
-      state: "SP",
-      participantIds: [currentUserId, "op-1", "mgr-1", "sup-1"],
-      createdBy: "mgr-1",
-      createdByName: "Renata Lima",
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: "grp-mg-op",
-      type: "group",
-      title: "Grupo MG · Operadores Minas Gerais",
-      groupKind: "operators",
-      state: "MG",
-      participantIds: [currentUserId, "op-2", "mgr-1"],
-      createdBy: "mgr-1",
-      createdByName: "Renata Lima",
-      createdAt: now,
-      updatedAt: now,
-    },
-  ];
-}
-
-function seedMessages(): Record<string, ChatMessage[]> {
-  const now = Date.now();
-  return {
-    "grp-sp-sup": [
-      {
-        id: "msg-seed-1",
-        conversationId: "grp-sp-sup",
-        senderId: "mgr-1",
-        senderName: "Renata Lima",
-        senderRole: "manager",
-        text: "Bom dia, pessoal de SP! Confirmem a janela de entrega dos insumos para amanhã.",
-        createdAt: new Date(now - 1000 * 60 * 35).toISOString(),
-        readBy: ["mgr-1", "op-1", "sup-1"],
-      },
-      {
-        id: "msg-seed-2",
-        conversationId: "grp-sp-sup",
-        senderId: "sup-1",
-        senderName: "Carlos Mendes (Fornecedor SP)",
-        senderRole: "supplier",
-        text: "Confirmado! Saída programada às 07h30.",
-        createdAt: new Date(now - 1000 * 60 * 18).toISOString(),
-        readBy: ["sup-1", "mgr-1"],
-      },
-    ],
-  };
-}
-
 export function Chat({
   session,
   participants: externalParticipants,
@@ -266,7 +291,7 @@ export function Chat({
   const isOperator = actorRole === "operator";
 
   const participants = useMemo(() => {
-    const list = externalParticipants ?? seedParticipants();
+    const list = externalParticipants ?? [];
     if (list.some((p) => p.id === actorId)) return list;
     return [{ id: actorId, name: actorName, role: actorRole, avatarUrl: actorAvatar }, ...list];
   }, [externalParticipants, actorId, actorName, actorRole, actorAvatar]);
@@ -277,14 +302,16 @@ export function Chat({
   );
 
   const [conversations, setConversations] = useState<ChatConversation[]>(() =>
-    readLocal<ChatConversation[]>(STORAGE_KEY_CONVERSATIONS, seedConversations(actorId)),
+    readLocal<ChatConversation[]>(STORAGE_KEY_CONVERSATIONS, []),
   );
   const [messagesByConv, setMessagesByConv] = useState<Record<string, ChatMessage[]>>(() =>
-    readLocal<Record<string, ChatMessage[]>>(STORAGE_KEY_MESSAGES, seedMessages()),
+    readLocal<Record<string, ChatMessage[]>>(STORAGE_KEY_MESSAGES, {}),
   );
   const [selectedId, setSelectedId] = useState<string | undefined>(conversations[0]?.id);
   const [search, setSearch] = useState("");
   const [text, setText] = useState("");
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [showNewGroup, setShowNewGroup] = useState(false);
   const [showNewDirect, setShowNewDirect] = useState(false);
 
@@ -299,20 +326,27 @@ export function Chat({
   const groupPhotoInputRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
-  // Carrega do banco de dados se adapter for fornecido
+  // Carrega conversas do backend (ou adapter injetado)
   useEffect(() => {
-    if (!db?.loadConversations) return;
-    let active = true;
-    void db.loadConversations().then((list) => {
-      if (!active) return;
-      setConversations(list);
-      writeLocal(STORAGE_KEY_CONVERSATIONS, list);
-      if (list.length > 0 && !selectedId) setSelectedId(list[0]!.id);
-    });
-    return () => {
-      active = false;
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const list = db?.loadConversations
+          ? await db.loadConversations()
+          : await fetchConversationsApi(controller.signal);
+        if (controller.signal.aborted) return;
+        setConversations(list);
+        writeLocal(STORAGE_KEY_CONVERSATIONS, list);
+        setSyncError(null);
+        setSelectedId((prev) => prev ?? list[0]?.id);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setSyncError(err instanceof Error ? err.message : "Falha ao carregar conversas");
+      }
     };
-  }, [db, selectedId]);
+    void load();
+    return () => controller.abort();
+  }, [db]);
 
   const activeConversation = conversations.find((c) => c.id === selectedId);
   const activeMessages = useMemo(
@@ -320,26 +354,54 @@ export function Chat({
     [activeConversation, messagesByConv],
   );
 
+  // Carrega mensagens da conversa ativa do backend
+  useEffect(() => {
+    const convId = activeConversation?.id;
+    if (!convId) return;
+    const controller = new AbortController();
+    const loadMsgs = async () => {
+      try {
+        const list = db?.loadMessages
+          ? await db.loadMessages(convId)
+          : await fetchMessagesApi(convId, controller.signal);
+        if (controller.signal.aborted) return;
+        setMessagesByConv((prev) => {
+          const next = { ...prev, [convId]: list };
+          writeLocal(STORAGE_KEY_MESSAGES, next);
+          return next;
+        });
+        setSyncError(null);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setSyncError(err instanceof Error ? err.message : "Falha ao carregar mensagens");
+      }
+    };
+    void loadMsgs();
+    return () => controller.abort();
+  }, [activeConversation?.id, db]);
+
   // Marca mensagens recebidas como visualizadas ao abrir a conversa
   useEffect(() => {
-    if (!activeConversation) return;
+    const conversationId = activeConversation?.id;
+    if (!conversationId) return;
     const unreadIds = activeMessages.filter((m) => !m.readBy.includes(actorId)).map((m) => m.id);
     if (unreadIds.length === 0) return;
 
     setMessagesByConv((prev) => {
-      const list = prev[activeConversation.id] ?? [];
+      const list = prev[conversationId] ?? [];
       const updated = list.map((m) =>
         unreadIds.includes(m.id) ? { ...m, readBy: [...m.readBy, actorId] } : m,
       );
-      const next = { ...prev, [activeConversation.id]: updated };
+      const next = { ...prev, [conversationId]: updated };
       writeLocal(STORAGE_KEY_MESSAGES, next);
       return next;
     });
 
-    if (db?.markAsRead) {
-      void db.markAsRead(activeConversation.id, actorId, unreadIds);
-    }
-  }, [activeConversation, activeMessages, actorId, db]);
+    const markRead = db?.markAsRead ?? markAsReadApi;
+    void markRead(conversationId, actorId, unreadIds).catch(() => {
+      // Mantém estado local otimista se offline.
+    });
+  }, [activeConversation?.id, activeMessages, actorId, db]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -353,7 +415,6 @@ export function Chat({
     });
   }, [conversations, search]);
 
-  // Participantes elegíveis para conversa direta / grupo conforme o papel do usuário
   const eligibleParticipants = useMemo(() => {
     return participants.filter((p) => {
       if (p.id === actorId) return false;
@@ -365,7 +426,6 @@ export function Chat({
 
   const eligibleForGroup = useMemo(() => {
     if (isOperator) {
-      // Operador pode criar grupo de conversas com fornecedores por estado
       return eligibleParticipants.filter((p) => p.role === "supplier");
     }
     if (groupKind === "operators") {
@@ -410,6 +470,8 @@ export function Chat({
         return;
       }
 
+      setBusy(true);
+      setSyncError(null);
       const now = new Date().toISOString();
       const conv: ChatConversation = {
         id: `dir-${Date.now()}`,
@@ -422,28 +484,37 @@ export function Chat({
         createdAt: now,
         updatedAt: now,
       };
-      const saved = db?.saveConversation ? await db.saveConversation(conv) : conv;
-      const next = [saved, ...conversations];
-      setConversations(next);
-      writeLocal(STORAGE_KEY_CONVERSATIONS, next);
-      setSelectedId(saved.id);
-      setShowNewDirect(false);
+      try {
+        const saveConv = db?.saveConversation ?? saveConversationApi;
+        const saved = await saveConv(conv);
+        const next = [saved, ...conversations];
+        setConversations(next);
+        writeLocal(STORAGE_KEY_CONVERSATIONS, next);
+        setSelectedId(saved.id);
+        setShowNewDirect(false);
 
-      recordAuditEvent({
-        action: "CREATE",
-        entity: "system",
-        entityId: saved.id,
-        entityLabel: `Chat 1:1 · ${target.name}`,
-        actorId,
-        actorName,
-        actorRole,
-        summary: `Iniciou conversa direta com ${target.name} (${participantRoleLabel(target.role)}).`,
-      });
+        recordAuditEvent({
+          action: "CREATE",
+          entity: "system",
+          entityId: saved.id,
+          entityLabel: `Chat 1:1 · ${target.name}`,
+          actorId,
+          actorName,
+          actorRole,
+          summary: `Iniciou conversa direta com ${target.name} (${participantRoleLabel(target.role)}).`,
+        });
+      } catch (err) {
+        setSyncError(err instanceof Error ? err.message : "Falha ao criar conversa");
+      } finally {
+        setBusy(false);
+      }
     },
     [conversations, actorId, actorName, actorRole, db],
   );
 
   const handleCreateGroup = useCallback(async () => {
+    setBusy(true);
+    setSyncError(null);
     const trimmed = groupTitle.trim() || `Grupo ${groupState}`;
     const now = new Date().toISOString();
     const conv: ChatConversation = {
@@ -460,26 +531,34 @@ export function Chat({
       updatedAt: now,
     };
 
-    const saved = db?.saveConversation ? await db.saveConversation(conv) : conv;
-    const next = [saved, ...conversations];
-    setConversations(next);
-    writeLocal(STORAGE_KEY_CONVERSATIONS, next);
-    setSelectedId(saved.id);
-    setShowNewGroup(false);
-    setGroupTitle("");
-    setGroupAvatarUrl("");
-    setGroupMemberIds([]);
+    try {
+      const saveConv = db?.saveConversation ?? saveConversationApi;
+      const saved = await saveConv(conv);
+      const next = [saved, ...conversations];
+      setConversations(next);
+      writeLocal(STORAGE_KEY_CONVERSATIONS, next);
+      setSelectedId(saved.id);
+      setShowNewGroup(false);
+      setGroupTitle("");
+      setGroupAvatarUrl("");
+      setGroupMemberIds([]);
+      setPhotoError(null);
 
-    recordAuditEvent({
-      action: "CREATE",
-      entity: "system",
-      entityId: saved.id,
-      entityLabel: `Grupo · ${saved.title}`,
-      actorId,
-      actorName,
-      actorRole,
-      summary: `Criou grupo de chat (${saved.state ?? "BR"}) com ${saved.participantIds.length} participantes.`,
-    });
+      recordAuditEvent({
+        action: "CREATE",
+        entity: "system",
+        entityId: saved.id,
+        entityLabel: `Grupo · ${saved.title}`,
+        actorId,
+        actorName,
+        actorRole,
+        summary: `Criou grupo de chat (${saved.state ?? "BR"}) com ${saved.participantIds.length} participantes.`,
+      });
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : "Falha ao criar grupo");
+    } finally {
+      setBusy(false);
+    }
   }, [
     groupTitle,
     groupState,
@@ -497,6 +576,8 @@ export function Chat({
   const handleSend = useCallback(async () => {
     const clean = text.trim();
     if (!clean || !activeConversation) return;
+    setBusy(true);
+    setSyncError(null);
     const now = new Date().toISOString();
     const msg: ChatMessage = {
       id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -510,55 +591,71 @@ export function Chat({
       readBy: [actorId],
     };
 
-    const saved = db?.sendMessage ? await db.sendMessage(msg) : msg;
-    setMessagesByConv((prev) => {
-      const next = {
-        ...prev,
-        [activeConversation.id]: [...(prev[activeConversation.id] ?? []), saved],
-      };
-      writeLocal(STORAGE_KEY_MESSAGES, next);
-      return next;
-    });
-    setConversations((prev) => {
-      const next = prev.map((c) => (c.id === activeConversation.id ? { ...c, updatedAt: now } : c));
-      writeLocal(STORAGE_KEY_CONVERSATIONS, next);
-      return next;
-    });
-    setText("");
+    try {
+      const sendMsg = db?.sendMessage ?? sendMessageApi;
+      const saved = await sendMsg(msg);
+      setMessagesByConv((prev) => {
+        const next = {
+          ...prev,
+          [activeConversation.id]: [...(prev[activeConversation.id] ?? []), saved],
+        };
+        writeLocal(STORAGE_KEY_MESSAGES, next);
+        return next;
+      });
+      setConversations((prev) => {
+        const next = prev.map((c) =>
+          c.id === activeConversation.id ? { ...c, updatedAt: now } : c,
+        );
+        writeLocal(STORAGE_KEY_CONVERSATIONS, next);
+        return next;
+      });
+      setText("");
 
-    recordAuditEvent({
-      action: "CREATE",
-      entity: "system",
-      entityId: saved.id,
-      entityLabel: `Mensagem · ${activeConversation.title}`,
-      actorId,
-      actorName,
-      actorRole,
-      summary: `Enviou mensagem na conversa "${activeConversation.title}".`,
-    });
+      recordAuditEvent({
+        action: "CREATE",
+        entity: "system",
+        entityId: saved.id,
+        entityLabel: `Mensagem · ${activeConversation.title}`,
+        actorId,
+        actorName,
+        actorRole,
+        summary: `Enviou mensagem na conversa "${activeConversation.title}".`,
+      });
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : "Falha ao enviar mensagem");
+    } finally {
+      setBusy(false);
+    }
   }, [text, activeConversation, actorId, actorName, actorRole, actorAvatar, db]);
 
   const handleDeleteHistory = useCallback(async () => {
     if (!isAdmin || !activeConversation) return;
-    if (db?.deleteHistory) {
-      await db.deleteHistory(activeConversation.id, actorId);
-    }
-    setMessagesByConv((prev) => {
-      const next = { ...prev, [activeConversation.id]: [] };
-      writeLocal(STORAGE_KEY_MESSAGES, next);
-      return next;
-    });
+    setBusy(true);
+    setSyncError(null);
+    try {
+      const delHistory = db?.deleteHistory ?? deleteHistoryApi;
+      await delHistory(activeConversation.id, actorId);
+      setMessagesByConv((prev) => {
+        const next = { ...prev, [activeConversation.id]: [] };
+        writeLocal(STORAGE_KEY_MESSAGES, next);
+        return next;
+      });
 
-    recordAuditEvent({
-      action: "DELETE",
-      entity: "system",
-      entityId: activeConversation.id,
-      entityLabel: `Histórico · ${activeConversation.title}`,
-      actorId,
-      actorName,
-      actorRole,
-      summary: `Administrador deletou todo o histórico de mensagens da conversa "${activeConversation.title}".`,
-    });
+      recordAuditEvent({
+        action: "DELETE",
+        entity: "system",
+        entityId: activeConversation.id,
+        entityLabel: `Histórico · ${activeConversation.title}`,
+        actorId,
+        actorName,
+        actorRole,
+        summary: `Administrador deletou todo o histórico de mensagens da conversa "${activeConversation.title}".`,
+      });
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : "Falha ao deletar histórico");
+    } finally {
+      setBusy(false);
+    }
   }, [isAdmin, activeConversation, actorId, actorName, actorRole, db]);
 
   return (
@@ -578,6 +675,12 @@ export function Chat({
         add={() => setShowNewGroup(true)}
         icon={MessageSquare}
       />
+
+      {syncError && (
+        <p role="alert" className="cw-error mb-4">
+          {syncError}
+        </p>
+      )}
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative min-w-55 flex-1">
@@ -600,21 +703,26 @@ export function Chat({
             <button
               type="button"
               onClick={() => setSearch("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+              aria-label={t("Clear search", "Limpar busca", "Limpiar búsqueda")}
+              className="absolute right-2.5 top-1/2 cursor-pointer -translate-y-1/2 text-muted-foreground"
             >
               <X size={16} />
             </button>
           )}
         </div>
-        <button type="button" className="cw-button text-xs" onClick={() => setShowNewDirect(true)}>
+        <button
+          type="button"
+          className="cw-button cursor-pointer text-xs"
+          onClick={() => setShowNewDirect(true)}
+        >
           <Plus size={15} />
           {t("Direct chat", "Nova conversa", "Chat directo")}
         </button>
         <button
           type="button"
-          className="cw-button cw-primary text-xs"
+          className="cw-button cw-primary cursor-pointer text-xs"
           onClick={() => {
-            setGroupKind(isOperator ? "suppliers" : "suppliers");
+            setGroupKind("suppliers");
             setShowNewGroup(true);
           }}
         >
@@ -636,8 +744,9 @@ export function Chat({
               <button
                 key={p.id}
                 type="button"
+                disabled={busy}
                 onClick={() => void handleCreateDirect(p)}
-                className="flex items-center gap-3 rounded-xl border p-3 text-left transition hover:bg-muted/60"
+                className="flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-left transition hover:bg-muted/60 disabled:cursor-not-allowed"
               >
                 <ChatAvatar name={p.name} avatarUrl={p.avatarUrl} size="sm" />
                 <div className="min-w-0">
@@ -763,7 +872,7 @@ export function Chat({
                         checked ? prev.filter((id) => id !== p.id) : [...prev, p.id],
                       )
                     }
-                    className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs transition ${
+                    className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs transition ${
                       checked ? "border-primary bg-primary/10 font-semibold" : "hover:bg-muted/60"
                     }`}
                   >
@@ -776,12 +885,17 @@ export function Chat({
           </div>
 
           <div className="mt-4 flex justify-end gap-2">
-            <button type="button" className="cw-button" onClick={() => setShowNewGroup(false)}>
+            <button
+              type="button"
+              className="cw-button cursor-pointer"
+              onClick={() => setShowNewGroup(false)}
+            >
               {t("Cancel", "Cancelar", "Cancelar")}
             </button>
             <button
               type="button"
-              className="cw-button cw-primary"
+              disabled={busy}
+              className="cw-button cw-primary cursor-pointer disabled:cursor-not-allowed"
               onClick={() => void handleCreateGroup()}
             >
               <Users size={15} />
@@ -815,7 +929,7 @@ export function Chat({
                     key={c.id}
                     type="button"
                     onClick={() => setSelectedId(c.id)}
-                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${
+                    className={`flex w-full cursor-pointer items-center gap-3 rounded-xl border p-3 text-left transition ${
                       isSelected
                         ? "border-primary bg-primary/5"
                         : "border-transparent hover:bg-muted/60"
@@ -885,8 +999,9 @@ export function Chat({
                 {isAdmin ? (
                   <button
                     type="button"
+                    disabled={busy}
                     onClick={() => void handleDeleteHistory()}
-                    className="cw-button inline-flex items-center gap-1.5 text-xs text-destructive"
+                    className="cw-button inline-flex cursor-pointer items-center gap-1.5 text-xs text-destructive disabled:cursor-not-allowed"
                     title={t(
                       "Administrator only: delete chat history",
                       "Exclusivo Administrador: deletar histórico",
@@ -999,8 +1114,8 @@ export function Chat({
                 />
                 <button
                   type="submit"
-                  disabled={!text.trim()}
-                  className="cw-button cw-primary px-4 py-2.5 text-sm disabled:opacity-50"
+                  disabled={busy || !text.trim()}
+                  className="cw-button cw-primary cursor-pointer px-4 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Send size={16} />
                   {t("Send", "Enviar", "Enviar")}

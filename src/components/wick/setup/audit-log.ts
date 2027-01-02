@@ -75,70 +75,14 @@ export function diffAuditFields(
   return changes;
 }
 
-export function seedAuditEvents(): AuditEvent[] {
-  const now = Date.now();
-  return [
-    {
-      id: "aud-seed-1",
-      timestamp: new Date(now - 1000 * 60 * 14).toISOString(),
-      action: "CREATE",
-      entity: "supplier-members",
-      entityId: "sup-contact-101",
-      entityLabel: "Carlos Mendes (Fornecedor)",
-      actorId: "usr-admin-1",
-      actorName: "Tiago Ferreira",
-      actorRole: "administrator",
-      summary: "Criou acesso de fornecedor com CPF e chave PIX (CNPJ opcional).",
-      changes: [
-        { field: "role", before: "—", after: "operator" },
-        { field: "cpf", before: "—", after: "12•••89" },
-        { field: "status", before: "—", after: "INVITED" },
-      ],
-      requestId: "req-8f92a1",
-      ipAddress: "187.45.12.90",
-    },
-    {
-      id: "aud-seed-2",
-      timestamp: new Date(now - 1000 * 60 * 48).toISOString(),
-      action: "UPDATE",
-      entity: "team",
-      entityId: "mem-204",
-      entityLabel: "Lucas Alves",
-      actorId: "usr-admin-1",
-      actorName: "Tiago Ferreira",
-      actorRole: "administrator",
-      summary: "Atualizou carrinhos vinculados do operador.",
-      changes: [{ field: "locationIds", before: "O24 · MASP", after: "O24 · MASP, O16 · Trianon" }],
-      requestId: "req-7c11d4",
-      ipAddress: "187.45.12.90",
-    },
-    {
-      id: "aud-seed-3",
-      timestamp: new Date(now - 1000 * 60 * 130).toISOString(),
-      action: "DELETE",
-      entity: "supplies",
-      entityId: "sup-09",
-      entityLabel: "Embalagem descartável G",
-      actorId: "usr-admin-1",
-      actorName: "Tiago Ferreira",
-      actorRole: "administrator",
-      summary: "Removeu insumo descontinuado do catálogo.",
-      changes: [{ field: "active", before: "true", after: "deleted" }],
-      requestId: "req-3e50b8",
-      ipAddress: "187.45.12.90",
-    },
-  ];
-}
-
 export function readAuditEvents(): AuditEvent[] {
   try {
     const raw = window.localStorage.getItem(AUDIT_STORAGE_KEY);
-    if (!raw) return seedAuditEvents();
+    if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return seedAuditEvents();
-    return parsed as AuditEvent[];
+    return Array.isArray(parsed) ? (parsed as AuditEvent[]) : [];
   } catch {
-    return seedAuditEvents();
+    return [];
   }
 }
 

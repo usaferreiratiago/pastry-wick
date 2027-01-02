@@ -106,6 +106,41 @@ function triggerDownload(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function getAuthHeaders(): HeadersInit {
+  const token =
+    typeof window !== "undefined" ? window.localStorage.getItem("wick.access_token") : null;
+  return {
+    Accept: "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+async function fetchAuditEventsFromApi(params: {
+  action: "ALL" | AuditAction;
+  entity: "ALL" | ExtendedAuditEntity;
+  search: string;
+  signal?: AbortSignal;
+}): Promise<AuditEvent[]> {
+  const query = new URLSearchParams();
+  if (params.action !== "ALL") query.set("action", params.action);
+  if (params.entity !== "ALL") query.set("entity", params.entity);
+  if (params.search.trim()) query.set("q", params.search.trim());
+  const qs = query.toString();
+  const url = qs ? `/api/v1/audit-logs?${qs}` : "/api/v1/audit-logs";
+
+  const res = await fetch(url, {
+    method: "GET",
+    credentials: "include",
+    headers: getAuthHeaders(),
+    ...(params.signal ? { signal: params.signal } : {}),
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const body = (await res.json()) as { data?: AuditEvent[] } | AuditEvent[];
+  return Array.isArray(body) ? body : (body.data ?? []);
+}
+
 function AuditActionBadge({ action }: { action: AuditAction }) {
   const isPositive = action === "CREATE" || action === "ACCESS_GRANTED" || action === "LOGIN";
   const isWarning = action === "UPDATE" || action === "STATUS_CHANGE";
@@ -142,29 +177,60 @@ export function Audit({
   const canAudit = caps.audit;
 
   const [events, setEvents] = useState<AuditEvent[]>(() => externalEvents ?? readAuditEvents());
+  const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [actionFilter, setActionFilter] = useState<"ALL" | AuditAction>("ALL");
   const [entityFilter, setEntityFilter] = useState<"ALL" | ExtendedAuditEntity>("ALL");
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
 
-  const syncEvents = useCallback(() => {
+  const syncEvents = useCallback(
+    async (signal?: AbortSignal) => {
+      if (externalEvents) {
+        setEvents(externalEvents);
+        setApiError(null);
+        return;
+      }
+      setLoading(true);
+      try {
+        const remote = await fetchAuditEventsFromApi({
+          action: actionFilter,
+          entity: entityFilter,
+          search,
+          ...(signal ? { signal } : {}),
+        });
+        setEvents(remote);
+        setApiError(null);
+      } catch (err) {
+        if (signal?.aborted) return;
+        const cached = readAuditEvents();
+        if (cached.length) setEvents(cached);
+        setApiError(err instanceof Error ? err.message : "Falha ao carregar auditoria");
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [externalEvents, actionFilter, entityFilter, search],
+  );
+
+  useEffect(() => {
+    if (!canAudit) return;
     if (externalEvents) {
       setEvents(externalEvents);
       return;
     }
-    setEvents(readAuditEvents());
-  }, [externalEvents]);
+    const controller = new AbortController();
+    void syncEvents(controller.signal);
 
-  useEffect(() => {
-    syncEvents();
-    if (externalEvents) return;
-    window.addEventListener("wick:audit-updated", syncEvents);
-    window.addEventListener("storage", syncEvents);
-    return () => {
-      window.removeEventListener("wick:audit-updated", syncEvents);
-      window.removeEventListener("storage", syncEvents);
+    const onLocalAudit = () => {
+      void syncEvents();
     };
-  }, [externalEvents, syncEvents]);
+    window.addEventListener("wick:audit-updated", onLocalAudit);
+    return () => {
+      controller.abort();
+      window.removeEventListener("wick:audit-updated", onLocalAudit);
+    };
+  }, [canAudit, externalEvents, syncEvents]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -277,7 +343,7 @@ export function Audit({
         </div>
         <button
           type="button"
-          className="cw-button mt-4"
+          className="cw-button cursor-pointer mt-4"
           onClick={() => go({ section: "overview" })}
         >
           {t("Back to setup", "Voltar para configuração", "Volver a configuración")}
@@ -299,6 +365,16 @@ export function Audit({
         add={exportJson}
         icon={ShieldAlert}
       />
+
+      {apiError && !externalEvents && (
+        <p role="alert" className="cw-error mb-4">
+          {t(
+            `Backend audit sync failed (${apiError}). Showing cached records if available.`,
+            `Falha ao sincronizar auditoria com o servidor (${apiError}). Exibindo cache local se disponível.`,
+            `Error al sincronizar auditoría (${apiError}).`,
+          )}
+        </p>
+      )}
 
       <div className="mb-4 flex flex-wrap items-center gap-2.5">
         <div className="relative min-w-60 flex-1">
@@ -323,7 +399,7 @@ export function Audit({
               type="button"
               onClick={() => setSearch("")}
               aria-label={t("Clear search", "Limpar busca", "Limpiar búsqueda")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              className="absolute right-2.5 top-1/2 cursor-pointer -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
               <X size={16} />
             </button>
@@ -361,19 +437,24 @@ export function Audit({
         </select>
 
         {!externalEvents && (
-          <button type="button" className="cw-button text-xs" onClick={syncEvents}>
-            <RefreshCw size={15} />
+          <button
+            type="button"
+            className="cw-button cursor-pointer text-xs disabled:cursor-not-allowed"
+            disabled={loading}
+            onClick={() => void syncEvents()}
+          >
+            <RefreshCw size={15} className={loading ? "motion-safe:animate-spin" : ""} />
             {t("Refresh", "Atualizar", "Actualizar")}
           </button>
         )}
 
-        <button type="button" className="cw-button text-xs" onClick={exportCsv}>
+        <button type="button" className="cw-button cursor-pointer text-xs" onClick={exportCsv}>
           <Download size={15} />
           CSV
         </button>
 
         {(search || actionFilter !== "ALL" || entityFilter !== "ALL") && (
-          <button type="button" className="cw-button text-xs" onClick={clearFilters}>
+          <button type="button" className="cw-button cursor-pointer text-xs" onClick={clearFilters}>
             <RotateCcw size={15} />
             {t("Reset", "Limpar", "Restablecer")}
           </button>
@@ -466,7 +547,7 @@ export function Audit({
 
               {selected.changes && selected.changes.length > 0 && (
                 <div className="rounded-xl border p-3">
-                  <h3 className="mb-2 text-xs font-semibold  tracking-wide text-muted-foreground">
+                  <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground">
                     {t("Field changes", "Alterações de campos", "Cambios de campos")}
                   </h3>
                   <div className="space-y-2 text-xs">

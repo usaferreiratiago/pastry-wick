@@ -31,9 +31,15 @@ import {
 } from "./model";
 import { Editor, Field, Note, PanelTitle, Row, Toggle } from "./shared";
 
-type MemberDraft = Omit<MemberInput, "role"> &
+type MemberDraft = Omit<MemberInput, "role" | "id"> &
   MemberExtraFields & {
+    id?: string | undefined;
     role: AccessRole;
+    pixKey?: string | undefined;
+  };
+
+type MemberSavePayload = MemberInput &
+  MemberExtraFields & {
     pixKey?: string | undefined;
   };
 
@@ -275,6 +281,15 @@ export function MemberForm({
         setDraft((prev) => ({ ...prev, avatarUrl: reader.result as string }));
       }
     };
+    reader.onerror = () => {
+      setPhotoError(
+        t(
+          "Could not read the selected image.",
+          "Não foi possível ler a imagem selecionada.",
+          "No se pudo leer la imagen seleccionada.",
+        ),
+      );
+    };
     reader.readAsDataURL(file);
   }
 
@@ -285,9 +300,23 @@ export function MemberForm({
   }
 
   async function save() {
-    if (!draft.fullName.trim()) {
+    const trimmedName = draft.fullName.trim();
+    const trimmedEmail = draft.email.trim();
+    const trimmedPix = (draft.pixKey ?? "").trim();
+
+    if (!trimmedName) {
       throw new Error(
         t("Enter the full name.", "Informe o nome completo.", "Ingresa el nombre completo."),
+      );
+    }
+
+    if (!person && !trimmedEmail) {
+      throw new Error(
+        t(
+          "Enter the account email.",
+          "Informe o e-mail de acesso.",
+          "Ingresa el correo de acceso.",
+        ),
       );
     }
 
@@ -298,6 +327,15 @@ export function MemberForm({
             "Enter a valid Brazilian CPF.",
             "Informe um CPF brasileiro válido.",
             "Ingresa un CPF brasileño válido.",
+          ),
+        );
+      }
+      if (trimmedPix && trimmedPix.length < 4) {
+        throw new Error(
+          t(
+            "Enter a valid PIX key.",
+            "Informe uma chave PIX válida.",
+            "Ingresa una clave PIX válida.",
           ),
         );
       }
@@ -321,19 +359,21 @@ export function MemberForm({
       );
     }
 
-    const payload: MemberDraft = {
-      ...draft,
-      email: draft.email.trim(),
-      fullName: draft.fullName.trim(),
+    const payload: MemberSavePayload = {
+      ...(person?.id ? { id: person.id } : {}),
+      fullName: trimmedName,
+      email: trimmedEmail,
+      role: draft.role === "administrator" ? "manager" : draft.role,
+      status: draft.status,
       locationIds: operator ? selected.map((cart) => cart.id) : [],
       taxIdCountry: isBrazil ? "BR" : "OTHER",
       cpf: isBrazil ? formatCpf(draft.cpf ?? "") : "",
       ssn: !isBrazil ? formatSsn(draft.ssn ?? "") : "",
-      pixKey: (draft.pixKey ?? "").trim(),
+      pixKey: isBrazil ? trimmedPix : "",
       avatarUrl: draft.avatarUrl ?? "",
     };
 
-    const saved = await api.saveMember(payload as unknown as MemberInput);
+    const saved = await api.saveMember(payload as MemberInput);
     if (person) go({ section: "team", view: "detail", id: saved.id });
     else await invite(saved);
   }
@@ -395,7 +435,7 @@ export function MemberForm({
                 <button
                   type="button"
                   onClick={clearPhoto}
-                  className="cw-button inline-flex items-center gap-1.5 text-xs text-destructive"
+                  className="cw-button inline-flex cursor-pointer items-center gap-1.5 text-xs text-destructive"
                 >
                   <Trash2 size={15} />
                   {t("Remove photo", "Remover foto", "Quitar foto")}
@@ -464,6 +504,8 @@ export function MemberForm({
             <Field
               icon={QrCode}
               label={t("PIX key", "Chave PIX", "Clave PIX")}
+              required={false}
+              pattern=".*"
               maxLength={140}
               placeholder={t(
                 "CPF, email, phone or random key",

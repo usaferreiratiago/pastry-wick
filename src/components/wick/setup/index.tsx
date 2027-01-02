@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Boxes,
   CalendarDays,
@@ -44,6 +44,7 @@ import {
   type SupplierContactRole,
   type SupplierContactStatus,
   type SupplierMember,
+  type SupplierMemberInput,
 } from "./suppliers-members-form";
 import { Team } from "./team";
 import "./setup.css";
@@ -98,6 +99,41 @@ function toSupplierMember(record: unknown): SupplierMember | null {
     ...(typeof r.pixKey === "string" ? { pixKey: r.pixKey } : {}),
     ...(typeof r.avatarUrl === "string" ? { avatarUrl: r.avatarUrl } : {}),
   };
+}
+
+function getAuthHeaders(): HeadersInit {
+  const token =
+    typeof window !== "undefined" ? window.localStorage.getItem("wick.access_token") : null;
+  return {
+    Accept: "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+async function persistSupplierMemberApi(payload: SupplierMemberInput): Promise<SupplierMember> {
+  const isUpdate = Boolean(payload.id);
+  const url = isUpdate
+    ? `/api/v1/supplier-members/${encodeURIComponent(payload.id!)}`
+    : "/api/v1/supplier-members";
+  const res = await fetch(url, {
+    method: isUpdate ? "PATCH" : "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(body?.message || `HTTP ${res.status}`);
+  }
+  const body = (await res.json()) as { data?: SupplierMember } | SupplierMember;
+  const parsed = toSupplierMember("data" in body && body.data ? body.data : body);
+  if (!parsed) {
+    throw new Error("Resposta inválida do servidor ao salvar contato do fornecedor.");
+  }
+  return parsed;
 }
 
 function SupplierMembersHub({
@@ -195,7 +231,7 @@ function SupplierMembersHub({
               type="button"
               onClick={() => setSearch("")}
               aria-label={t("Clear search", "Limpar busca", "Limpiar búsqueda")}
-              className="absolute right-3 text-muted-foreground hover:text-foreground"
+              className="absolute right-3 cursor-pointer text-muted-foreground hover:text-foreground"
             >
               <X size={16} />
             </button>
@@ -205,7 +241,7 @@ function SupplierMembersHub({
 
       <div className="ws-columns">
         <Ledger
-          title={session.rede + " · " + t("Suppliers", "Fornecedores", "Proveedores")}
+          title={`${session.rede} · ${t("Suppliers", "Fornecedores", "Proveedores")}`}
           labels={[
             t("Name and role", "Nome e perfil", "Nombre y perfil"),
             t("Assignment", "Vínculo", "Asignación"),
@@ -231,17 +267,10 @@ function SupplierMembersHub({
         >
           {filtered.map((c) => (
             <div key={c.id} className="flex items-center gap-1">
-              <div
-                role="button"
-                tabIndex={0}
+              <button
+                type="button"
                 onClick={() => setSelectedId(c.id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setSelectedId(c.id);
-                  }
-                }}
-                className="min-w-0 flex-1 cursor-pointer"
+                className="min-w-0 flex-1 cursor-pointer text-left"
               >
                 <LedgerRow
                   title={c.fullName}
@@ -252,12 +281,12 @@ function SupplierMembersHub({
                   selected={activeContact?.id === c.id}
                   select={() => setSelectedId(c.id)}
                 />
-              </div>
+              </button>
               <button
                 type="button"
                 onClick={() => onOpenDetail(c.id)}
                 aria-label={t(`Open ${c.fullName}`, `Abrir ${c.fullName}`, `Abrir ${c.fullName}`)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted/70 hover:text-foreground"
+                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted/70 hover:text-foreground"
               >
                 <ChevronRight size={18} />
               </button>
@@ -289,7 +318,7 @@ function SupplierMembersHub({
               <SupplierMemberPermissions role={activeContact.role} />
               <button
                 type="button"
-                className="cw-button cw-primary ws-bottom"
+                className="cw-button cw-primary ws-bottom cursor-pointer"
                 onClick={() => onOpenDetail(activeContact.id)}
               >
                 <UserRound size={19} />
@@ -309,7 +338,11 @@ function SupplierMembersHub({
                   "Haz clic en Crear acceso en el banner para registrar un contacto de proveedor.",
                 )}
               </p>
-              <button type="button" className="cw-button cw-primary ws-bottom" onClick={onCreate}>
+              <button
+                type="button"
+                className="cw-button cw-primary ws-bottom cursor-pointer"
+                onClick={onCreate}
+              >
                 <Truck size={19} />
                 {t("Create access", "Criar acesso", "Crear acceso")}
               </button>
@@ -330,6 +363,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
 
   const steps = [
     [
+      "register-cart",
       Store,
       t("Register a cart", "Cadastrar um carrinho", "Registrar un carrito"),
       t(
@@ -340,6 +374,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
       () => go({ section: "carts", view: "new" }),
     ],
     [
+      "cart-compliance",
       Sparkles,
       t("Cart compliance & MCP", "Regularização do carrinho (MCP)", "Regularización (MCP)"),
       t(
@@ -350,6 +385,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
       () => go({ section: "cart-regulations" as SetupProps["page"]["section"] }),
     ],
     [
+      "add-supply",
       Boxes,
       t("Add a supply", "Adicionar um insumo", "Añadir un insumo"),
       t(
@@ -360,6 +396,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
       () => go({ section: "supplies", view: "new" }),
     ],
     [
+      "grant-access",
       UserPlus,
       t("Grant access", "Liberar acesso", "Dar acceso"),
       t(
@@ -370,6 +407,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
       () => go({ section: "team", view: "new" }),
     ],
     [
+      "grant-supplier",
       Truck,
       t("Grant access supplier", "Liberar acesso ao fornecedor", "Dar acceso al proveedor"),
       t(
@@ -382,6 +420,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
     ...(caps.chat
       ? [
           [
+            "team-chat",
             MessageSquare,
             t(
               "Team & supplier chat",
@@ -400,6 +439,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
     ...(canCriminalRecords
       ? [
           [
+            "criminal-records",
             FileSearch,
             t("Criminal records & BNMP", "Antecedentes criminais e BNMP", "Antecedentes y BNMP"),
             t(
@@ -414,6 +454,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
     ...(caps.audit
       ? [
           [
+            "audit-log",
             ShieldAlert,
             t("Audit log", "Auditoria do sistema", "Auditoría del sistema"),
             t(
@@ -426,6 +467,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
         ]
       : []),
     [
+      "check-queue",
       Inbox,
       t("Check the queue", "Conferir a fila", "Revisar la cola"),
       t(
@@ -461,9 +503,9 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
           )}
         </p>
         <div className="ws-steps">
-          {steps.map(([Icon, title, copy, action], index) => (
+          {steps.map(([stepKey, Icon, title, copy, action]) => (
             <Row
-              key={`${title}-${index}`}
+              key={stepKey}
               visual={
                 <span className="cw-circle cw-yellow">
                   <Icon size={20} />
@@ -475,7 +517,7 @@ function FirstSteps({ session, go, openQueue }: SetupProps) {
             />
           ))}
         </div>
-        <button type="button" className="cw-button cw-primary" onClick={openQueue}>
+        <button type="button" className="cw-button cw-primary cursor-pointer" onClick={openQueue}>
           <LayoutDashboard size={20} />
           {t("Open dashboard", "Ver minha operação", "Ver mi operación")}
         </button>
@@ -553,6 +595,24 @@ export function Setup(props: SetupProps) {
       ? supplierContacts.find((c) => c.id === page.id)
       : undefined;
 
+  const handleSaveSupplierMember = useCallback(
+    async (payload: SupplierMemberInput): Promise<SupplierMember> => {
+      const saved = await persistSupplierMemberApi(payload);
+      setLocalSupplierContacts((prev) => {
+        const idx = prev.findIndex((item) => item.id === saved.id);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = saved;
+          return next;
+        }
+        return [saved, ...prev];
+      });
+      void query.refetch();
+      return saved;
+    },
+    [query],
+  );
+
   const headingText =
     section === "audit"
       ? t("Audit log", "Auditoria do sistema", "Auditoría del sistema")
@@ -584,7 +644,7 @@ export function Setup(props: SetupProps) {
         </div>
         <button
           type="button"
-          className="ws-refresh"
+          className="ws-refresh cursor-pointer disabled:cursor-not-allowed"
           aria-label={refresh}
           title={refresh}
           disabled={query.isFetching}
@@ -619,7 +679,11 @@ export function Setup(props: SetupProps) {
               "Este registro ya no está disponible.",
             )}
           </p>
-          <button type="button" className="cw-button" onClick={() => go({ section: page.section })}>
+          <button
+            type="button"
+            className="cw-button cursor-pointer"
+            onClick={() => go({ section: page.section })}
+          >
             {t("Back", "Voltar", "Volver")}
           </button>
         </div>
@@ -636,22 +700,7 @@ export function Setup(props: SetupProps) {
             api={api}
             person={editingPerson}
             {...(page.supplierId ? { supplierId: page.supplierId } : {})}
-            saveSupplierMember={async (payload) => {
-              const saved: SupplierMember = {
-                ...payload,
-                id: payload.id ?? `sup-contact-${Date.now()}`,
-              };
-              setLocalSupplierContacts((prev) => {
-                const idx = prev.findIndex((item) => item.id === saved.id);
-                if (idx >= 0) {
-                  const next = [...prev];
-                  next[idx] = saved;
-                  return next;
-                }
-                return [saved, ...prev];
-              });
-              return saved;
-            }}
+            saveSupplierMember={handleSaveSupplierMember}
             invite={async () => {
               go({ section: "supplier-members" });
             }}
