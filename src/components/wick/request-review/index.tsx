@@ -23,7 +23,7 @@ export function RequestHeader({ title, onBack, disabled }: RequestHeaderProps) {
     <header className="grid min-h-11 grid-cols-[44px_1fr_44px] items-center">
       {onBack && (
         <button
-          className="grid size-11 place-items-center rounded-full bg-card hover:bg-accent"
+          className="grid size-11 cursor-pointer place-items-center rounded-full bg-card hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
           aria-label={t("Back", "Voltar", "Volver")}
           type="button"
           disabled={disabled}
@@ -71,11 +71,11 @@ export function RequestReview({
         className="mt-8.5 space-y-3"
         aria-label={t("Requested supplies", "Insumos do pedido", "Insumos solicitados")}
       >
-        {request.itens.map((item) => {
+        {request.itens.map((item, index) => {
           const supply = catalog.find((i) => i.id === item.insumoId);
           return (
             <li
-              key={item.insumoId}
+              key={`${item.insumoId}-${index}`}
               className="flex items-center gap-4 rounded-4xl bg-primary p-4 text-white"
             >
               <img
@@ -124,7 +124,7 @@ export function RequestReview({
         <div>
           <dt>{t("Priority", "Prioridade", "Prioridad")}</dt>
           <dd className={urgent ? "text-(--request-alert)" : undefined}>
-            {urgent ? t("Urgent", "Urgente", "Urgente") : "Normal"}
+            {urgent ? t("Urgent", "Urgente", "Urgente") : t("Normal", "Normal", "Normal")}
           </dd>
         </div>
         {request.observacao && (
@@ -136,14 +136,19 @@ export function RequestReview({
       </dl>
       <button
         type="button"
-        className="mx-auto mt-9 mb-7 flex items-center justify-center gap-3 text-[15px] font-bold text-(--request-alert)"
+        className="mx-auto mt-9 mb-7 flex cursor-pointer items-center justify-center gap-3 text-[15px] font-bold text-(--request-alert) disabled:cursor-not-allowed disabled:opacity-60"
         onClick={onEdit}
         disabled={sending}
       >
         <Pencil aria-hidden="true" size={17} />
         {t("Edit request", "Editar pedido", "Editar solicitud")}
       </button>
-      <Button type="button" className="send-request mt-auto" onClick={onSend} disabled={sending}>
+      <Button
+        type="button"
+        className="send-request mt-auto cursor-pointer"
+        onClick={onSend}
+        disabled={sending}
+      >
         <Send aria-hidden="true" className="size-5!" />
         {sending
           ? t("Sending…", "Enviando…", "Enviando…")
