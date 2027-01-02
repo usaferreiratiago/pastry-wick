@@ -7,6 +7,13 @@ import { formatarHaQuantoTempo, formatarQuantidade } from "@/lib/formato";
 import { LinhaDoTempo } from "./linha-do-tempo";
 import { StatusBadge } from "./status-badge";
 
+function formatarTempoRelativoSeguro(valor: string | null | undefined): string | null {
+  if (!valor) return null;
+  const parsed = Date.parse(valor);
+  if (Number.isNaN(parsed)) return null;
+  return formatarHaQuantoTempo(valor);
+}
+
 export function ReposicaoCard({
   reposicao,
   mostrarLocal = false,
@@ -17,6 +24,10 @@ export function ReposicaoCard({
   mostrarLocal?: boolean;
   acoes?: ReactNode;
 }) {
+  const observacao = reposicao.observacao?.trim() ?? "";
+  const responsavel = reposicao.responsavel?.trim() ?? "";
+  const tempoRelativo = formatarTempoRelativoSeguro(reposicao.criadaEm);
+
   return (
     <article
       aria-label={`Reposição ${reposicao.codigo}`}
@@ -38,14 +49,15 @@ export function ReposicaoCard({
               <>
                 <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
                 <span className="truncate">
-                  {reposicao.local} · {reposicao.solicitante} ·{" "}
-                  {formatarHaQuantoTempo(reposicao.criadaEm)}
+                  {[reposicao.local, reposicao.solicitante, tempoRelativo]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </>
             ) : (
               <span className="truncate">
-                Pedida {formatarHaQuantoTempo(reposicao.criadaEm)}
-                {reposicao.responsavel ? ` · com ${reposicao.responsavel}` : ""}
+                {tempoRelativo ? `Pedida ${tempoRelativo}` : "Data indisponível"}
+                {responsavel ? ` · com ${responsavel}` : ""}
               </span>
             )}
           </p>
@@ -54,12 +66,12 @@ export function ReposicaoCard({
       </header>
 
       <ul className="mt-4 divide-y rounded-lg border bg-background/60">
-        {reposicao.itens.map((item) => (
+        {reposicao.itens.map((item, indice) => (
           <li
-            key={item.insumoId}
+            key={`${item.insumoId}-${indice}`}
             className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-sm"
           >
-            <span className="min-w-0 truncate">{item.nome}</span>
+            <span className="min-w-0 truncate">{item.nome || "Insumo"}</span>
             <span className="shrink-0 font-semibold tabular-nums">
               {formatarQuantidade(item.quantidade, item.unidadeMedida)}
             </span>
@@ -67,10 +79,10 @@ export function ReposicaoCard({
         ))}
       </ul>
 
-      {reposicao.observacao ? (
+      {observacao ? (
         <p className="mt-3 rounded-lg bg-accent px-3 py-2 text-sm text-accent-foreground">
           <span className="font-semibold">Observação: </span>
-          {reposicao.observacao}
+          {observacao}
         </p>
       ) : null}
 
@@ -79,7 +91,10 @@ export function ReposicaoCard({
       </div>
 
       {acoes ? (
-        <footer className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+        <footer
+          aria-label={`Ações da reposição ${reposicao.codigo}`}
+          className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t pt-4"
+        >
           {acoes}
         </footer>
       ) : null}

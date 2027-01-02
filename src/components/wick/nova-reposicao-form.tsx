@@ -144,6 +144,7 @@ export function NovaReposicaoForm({
   const [review, setReview] = useState<Review | null>(null);
   const [sending, setSending] = useState(false);
   const submissionInProgress = useRef(false);
+  const initializedInitialSupply = useRef(false);
   const attempt = useRef<{ payload: string; key: string } | null>(null);
   const id = useId();
   const context = useRef<{ local: string; solicitante: string; endereco: string | null } | null>(
@@ -158,6 +159,21 @@ export function NovaReposicaoForm({
     };
   }, [local, solicitante, endereco]);
 
+  // Sincroniza quantidade mínima do insumo inicial quando o catálogo chega pela primeira vez.
+  useEffect(() => {
+    if (!initialSupplyId || initializedInitialSupply.current || !supplies.data) return;
+    const match = supplies.data.find((s) => s.id === initialSupplyId);
+    if (!match) return;
+    initializedInitialSupply.current = true;
+    setRows((prev) =>
+      prev.map((row) =>
+        row.insumoId === initialSupplyId
+          ? { ...row, quantidade: String(match.minQuantity ?? 1) }
+          : row,
+      ),
+    );
+  }, [initialSupplyId, supplies.data]);
+
   // Tracking em tempo real do catálogo de insumos (polling quando visível + foco/reconexão)
   useEffect(() => {
     let active = true;
@@ -166,7 +182,7 @@ export function NovaReposicaoForm({
       if (!active) return;
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       void queryClient.invalidateQueries({ queryKey: ["insumos"] });
-      void supplies.refetch();
+      void refetchSupplies();
     };
 
     syncCatalog();
@@ -186,7 +202,7 @@ export function NovaReposicaoForm({
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("online", onOnline);
     };
-  }, [queryClient, supplies, supplies.refetch]);
+  }, [queryClient, refetchSupplies]);
 
   function choose(insumoId: string) {
     const row = {
@@ -259,7 +275,7 @@ export function NovaReposicaoForm({
     submissionInProgress.current = true;
     setSending(true);
     try {
-      const current = await supplies.refetch({ throwOnError: true });
+      const current = await refetchSupplies({ throwOnError: true });
       if (!isCurrent(review)) return;
       if (!current.data)
         throw new Error(
@@ -408,7 +424,12 @@ export function NovaReposicaoForm({
               )}
             </p>
             <p className="mt-1 text-(--request-caption)">{mensagemDeErro(supplies.error)}</p>
-            <Button variant="outline" className="mt-3" onClick={() => void supplies.refetch()}>
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-3 cursor-pointer"
+              onClick={() => void refetchSupplies()}
+            >
               {t("Try again", "Tentar de novo", "Volver a intentar")}
             </Button>
           </div>
@@ -442,7 +463,7 @@ export function NovaReposicaoForm({
                 <li key={supply.id}>
                   <button
                     type="button"
-                    className="supply-choice h-full w-full"
+                    className="supply-choice h-full w-full cursor-pointer disabled:cursor-not-allowed"
                     disabled={selected.has(supply.id)}
                     onClick={() => choose(supply.id)}
                   >
@@ -476,9 +497,13 @@ export function NovaReposicaoForm({
     );
   }
 
+  const parsedFirstQty = Number(first.quantidade);
   const summary =
     firstSupply && rows.length === 1
-      ? quantityLabel({ ...firstSupply, quantidade: Number(first.quantidade) })
+      ? quantityLabel({
+          ...firstSupply,
+          quantidade: Number.isFinite(parsedFirstQty) ? parsedFirstQty : 0,
+        })
       : rows.length + t(" supplies", " insumos", " insumos");
   const canAdd = rows.length < Math.min(ITENS_MAXIMOS, catalog.length);
 
@@ -510,7 +535,7 @@ export function NovaReposicaoForm({
                       aria-label={
                         t("Remove item ", "Remover insumo ", "Quitar insumo ") + (index + 1)
                       }
-                      className="flex items-center gap-2 text-sm font-semibold"
+                      className="flex cursor-pointer items-center gap-2 text-sm font-semibold"
                       onClick={() => remove(row.insumoId)}
                     >
                       <Trash2 size={16} aria-hidden="true" /> {t("Remove", "Remover", "Quitar")}
@@ -560,7 +585,7 @@ export function NovaReposicaoForm({
         </legend>
         <div className="mt-3.5 grid grid-cols-2 gap-3">
           <button
-            className="request-option"
+            className="request-option cursor-pointer"
             type="button"
             aria-pressed={!urgent}
             onClick={() => setUrgent(false)}
@@ -568,7 +593,7 @@ export function NovaReposicaoForm({
             <Clock3 aria-hidden="true" size={18} /> {t("Running low", "Acabando", "Queda poco")}
           </button>
           <button
-            className="request-option urgent"
+            className="request-option urgent cursor-pointer"
             type="button"
             aria-pressed={urgent}
             onClick={() => setUrgent(true)}
@@ -587,7 +612,7 @@ export function NovaReposicaoForm({
       <div className="mt-2 flex flex-wrap justify-between gap-x-2 text-sm font-semibold text-primary">
         <button
           type="button"
-          className="flex items-center gap-1.5"
+          className="flex cursor-pointer items-center gap-1.5 disabled:cursor-not-allowed"
           onClick={() => setAdding(true)}
           disabled={!canAdd}
         >
@@ -598,7 +623,7 @@ export function NovaReposicaoForm({
           type="button"
           aria-expanded={showNote}
           aria-controls={id}
-          className="flex items-center gap-1.5"
+          className="flex cursor-pointer items-center gap-1.5"
           onClick={() => setShowNote(!showNote)}
         >
           <MessageSquareText size={16} aria-hidden="true" /> {t("Note", "Observação", "Nota")}
@@ -608,7 +633,10 @@ export function NovaReposicaoForm({
         <Textarea
           value={note}
           aria-label={t("Note (optional)", "Observação (opcional)", "Nota (opcional)")}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={(e) => {
+            setNote(e.target.value);
+            setErrors(null);
+          }}
           maxLength={OBSERVACAO_MAXIMA}
           rows={3}
           placeholder={t(
@@ -649,7 +677,12 @@ export function NovaReposicaoForm({
             {urgent ? t("Urgent", "Urgente", "Urgente") : "Normal"}
           </span>
         </div>
-        <Button type="submit" className="send-request">
+        <Button
+          type="submit"
+          aria-busy={sending || create.isPending}
+          disabled={sending || create.isPending}
+          className="send-request cursor-pointer disabled:cursor-not-allowed"
+        >
           <ArrowRight aria-hidden="true" className="size-5!" />{" "}
           {t("Review request", "Revisar pedido", "Revisar solicitud")}
         </Button>

@@ -29,8 +29,12 @@
 }
 
 .wick-new-request button:disabled {
-  cursor: default;
+  cursor: not-allowed;
   opacity: 0.48;
+}
+
+.wick-new-request button[aria-busy="true"] {
+  cursor: wait;
 }
 
 .wick-new-request :is(button, input, textarea):focus-visible {
@@ -49,7 +53,7 @@
   box-shadow: none;
 }
 
-.wick-new-request .send-request:hover {
+.wick-new-request .send-request:hover:not(:disabled) {
   background: var(--primary);
 }
 
@@ -60,6 +64,13 @@
   transition:
     border-color 0.15s,
     background-color 0.15s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wick-new-request .supply-choice,
+  .wick-new-request .request-option {
+    transition: none;
+  }
 }
 
 .wick-new-request .supply-choice {
@@ -103,7 +114,7 @@
 }
 
 .wick-new-request .supply-choice:enabled:hover,
-.wick-new-request .request-option:hover {
+.wick-new-request .request-option:enabled:hover {
   border-color: var(--request-selected);
 }
 

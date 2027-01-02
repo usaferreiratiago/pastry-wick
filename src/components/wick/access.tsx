@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useSyncExternalStore,
   useState,
   type ReactNode,
@@ -26,9 +27,6 @@ import { demoOperation } from "@/lib/api/demo-setup";
 import type { Perfil } from "@/lib/api";
 
 const actions = createContext<{ show: (screen: Dialog) => void; switchable: boolean } | null>(null);
-// A successful login at / may redirect to /app before we can confirm the cart.
-let needsConfirmation = false;
-let demoSignedOut = false;
 
 const sessionChangeKey = "wick.session.change";
 
@@ -80,7 +78,7 @@ export function SessionControls() {
       {account?.switchable && (
         <button
           type="button"
-          className="inline-flex min-h-11 items-center gap-2"
+          className="inline-flex min-h-11 cursor-pointer items-center gap-2"
           onClick={() => account.show("choose")}
         >
           <ArrowLeftRight size={17} />
@@ -88,7 +86,7 @@ export function SessionControls() {
         </button>
       )}
       {usandoExemploLocal && (
-        <Link className="inline-flex min-h-11 items-center gap-2" to="/">
+        <Link className="inline-flex min-h-11 cursor-pointer items-center gap-2" to="/">
           <ArrowLeftRight size={17} />
           {t("Switch view", "Trocar perfil", "Cambiar perfil")}
         </Link>
@@ -96,7 +94,7 @@ export function SessionControls() {
       {account && (
         <button
           type="button"
-          className="inline-flex min-h-11 items-center gap-2"
+          className="inline-flex min-h-11 cursor-pointer items-center gap-2"
           onClick={() => account.show("logout")}
         >
           <LogOut size={17} />
@@ -121,9 +119,10 @@ export function Access({
   useSyncExternalStore(subscribeLocale, getLocale, getLocale);
   const cache = useQueryClient();
   const [dialog, show] = useState<Dialog | null>(null);
-  const [signedOut, setSignedOut] = useState(demoSignedOut);
-  const [confirming, setConfirming] = useState(needsConfirmation);
+  const [signedOut, setSignedOut] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [opened, setOpened] = useState(false);
+  const busyRef = useRef(false);
   const demo = usandoExemploLocal;
 
   useEffect(() => {
@@ -164,7 +163,7 @@ export function Access({
   if (!demo && session.isError)
     return (
       <main className="p-8">
-        <button type="button" onClick={() => void session.refetch()}>
+        <button type="button" className="cursor-pointer" onClick={() => void session.refetch()}>
           {t("Try again", "Tentar de novo", "Reintentar")}
         </button>
       </main>
@@ -180,47 +179,57 @@ export function Access({
   }
 
   async function close() {
-    if ((await accessApi.logout()) !== "ok") return false;
-    needsConfirmation = false;
-    if (demo) {
-      discardPrivateData(cache);
-      demoSignedOut = true;
-      setSignedOut(true);
-    } else {
-      await resetSession(cache);
-      notifyOtherTabs();
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    try {
+      if ((await accessApi.logout()) !== "ok") return false;
+      setConfirming(false);
+      if (demo) {
+        discardPrivateData(cache);
+        setSignedOut(true);
+      } else {
+        await resetSession(cache);
+        notifyOtherTabs();
+      }
+      show(null);
+      setOpened(false);
+      return true;
+    } finally {
+      busyRef.current = false;
     }
-    show(null);
-    setOpened(false);
-    return true;
   }
 
   async function enter(demoProfile: Perfil | undefined, activated: boolean) {
-    let role = demoProfile;
-    let manager = demoProfile === "central" && demoOperation.session("central").canManageSetup;
-    if (!demo) {
-      await resetSession(cache);
-      needsConfirmation = true;
-      const auth = await session.refetch({ throwOnError: true });
-      if (!auth.data) {
-        needsConfirmation = false;
-        return false;
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    try {
+      let role = demoProfile;
+      let manager = demoProfile === "central" && demoOperation.session("central").canManageSetup;
+      if (!demo) {
+        await resetSession(cache);
+        setConfirming(true);
+        const auth = await session.refetch({ throwOnError: true });
+        if (!auth.data) {
+          setConfirming(false);
+          return false;
+        }
+        const resolvedAuth = withFullAccess(auth.data);
+        role = resolvedAuth.perfil;
+        manager = resolvedAuth.canManageSetup || isAdministratorSession(resolvedAuth);
+        notifyOtherTabs();
+      } else {
+        discardPrivateData(cache);
+        setSignedOut(false);
+        setOpened(true);
       }
-      const resolvedAuth = withFullAccess(auth.data);
-      role = resolvedAuth.perfil;
-      manager = resolvedAuth.canManageSetup || isAdministratorSession(resolvedAuth);
-      notifyOtherTabs();
-    } else {
-      discardPrivateData(cache);
-      demoSignedOut = false;
-      setSignedOut(false);
-      setOpened(true);
+      const needsCartConfirm = role === "operador" && !manager;
+      setConfirming(needsCartConfirm);
+      show(null);
+      if (role && onEnter) onEnter(role, !!manager && (activated || demo));
+      return true;
+    } finally {
+      busyRef.current = false;
     }
-    needsConfirmation = role === "operador" && !manager;
-    setConfirming(needsConfirmation);
-    show(null);
-    if (role && onEnter) onEnter(role, !!manager && (activated || demo));
-    return true;
   }
 
   if (
@@ -246,18 +255,23 @@ export function Access({
 
   if (screen) {
     async function choose(id: string) {
-      const result = await accessApi.choose(id);
-      if (result === "unavailable") return false;
-      await refresh();
-      if (result === "invalid") {
-        show("blocked");
+      if (busyRef.current) return false;
+      busyRef.current = true;
+      try {
+        const result = await accessApi.choose(id);
+        if (result === "unavailable") return false;
+        await refresh();
+        if (result === "invalid") {
+          show("blocked");
+          return true;
+        }
+        if (!demo) notifyOtherTabs();
+        setConfirming(false);
+        show(null);
         return true;
+      } finally {
+        busyRef.current = false;
       }
-      if (!demo) notifyOtherTabs();
-      needsConfirmation = false;
-      setConfirming(false);
-      show(null);
-      return true;
     }
     return (
       <Assignment
